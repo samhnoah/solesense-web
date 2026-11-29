@@ -31,10 +31,11 @@ export const ico = {
   wave: P('<path d="M2.5 12h3l2-5 3 10 3-12 3 10 2-3h3"/>'),
   swap: P('<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>'),
   link: P('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>'),
+  globe: P('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/>'),
   check: P('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
 }
 
-export const mark = (cls = 'mark') => `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><path class="fil" d="M16 2.5c0 8 3.4 12.6 0 21.5"/><path d="M2.5 20.5c5.5 0 8 4 13.5 4s8-4 13.5-4"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>`
+export const mark = (cls = 'mark') => `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true"><path class="fil" d="M16 2.5v19.9"/><path class="scale" d="M20.5 5h3M20.5 9h2M20.5 13h3"/><path d="M2.5 20.5c5.5 0 8 2.9 13.5 2.9s8-2.9 13.5-2.9"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>`
 
 // ── Foot map: the four windows of the clear foot guide ───────────
 const F260 = FOOT_SIZES.find((s) => s.id === 'F260')!

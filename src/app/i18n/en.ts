@@ -7,7 +7,7 @@ export const en = {
     dashboard: 'Dashboard', patients: 'Patients', alerts: 'Alerts', device: 'Device',
     home: 'Home', test: 'Test', history: 'History', me: 'Me',
     switchUser: 'Switch user', lang: 'العربية', langLabel: 'Switch to Arabic',
-    toDark: 'Switch to dark mode', toLight: 'Switch to light mode', site: 'Website',
+    toDark: 'Switch to dark mode', toLight: 'Switch to light mode', site: 'Website', siteLabel: 'Open the SoleSense website',
   },
   start: {
     label: 'SoleSense app',

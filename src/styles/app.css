@@ -5,7 +5,7 @@
    text, and labels that stay readable.
    ═══════════════════════════════════════════════════════════════ */
 
-@font-face { font-family: 'VG5000'; src: url('/fonts/vg5000.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'VG5000'; src: url('/fonts/vg5000.woff2') format('woff2'); font-display: swap; ascent-override: 80%; descent-override: 20%; line-gap-override: 20%; }
 @font-face { font-family: 'Jost'; font-weight: 400; src: url('/fonts/jost-400.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Jost'; font-weight: 500; src: url('/fonts/jost-500.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Noto Kufi Arabic'; font-weight: 100 900; src: url('/fonts/noto-kufi-arabic.woff2') format('woff2'); font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
@@ -100,6 +100,7 @@ img, svg { display: block; max-width: 100%; }
 /* ───────────── Mark & brand ───────────── */
 .mark { width: 30px; height: 30px; fill: none; stroke: var(--teal); stroke-width: 2; stroke-linecap: round; flex: none; }
 .mark .fil { stroke: var(--amber); }
+.mark .scale { opacity: .75; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: 'VG5000', var(--body); font-size: 20px; line-height: 1; }
 .brand small { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .16em; color: var(--muted); margin-top: 4px; }
 

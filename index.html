@@ -22,7 +22,7 @@
 <!-- ───────────── Preloader: tares to 10 g, then opens ───────────── -->
 <div class="preloader" id="preloader" aria-hidden="true">
   <div class="preloader__inner">
-    <svg class="mark mark--xl" viewBox="0 0 32 32"><path class="mark__fil" d="M16 2.5c0 8 3.4 12.6 0 21.5"/><path d="M2.5 20.5c5.5 0 8 4 13.5 4s8-4 13.5-4"/><path class="mark__ripple" d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8"/></svg>
+    <svg class="mark mark--xl" viewBox="0 0 32 32"><path class="mark__fil" d="M16 2.5v19.9"/><path class="mark__scale" d="M20.5 5h3M20.5 9h2M20.5 13h3"/><path d="M2.5 20.5c5.5 0 8 2.9 13.5 2.9s8-2.9 13.5-2.9"/><path class="mark__ripple" d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8"/></svg>
     <div class="preloader__word">SoleSense</div>
     <div class="preloader__bar"><i id="preloader-bar"></i></div>
     <div class="preloader__row mono"><span id="preloader-state">TARING</span><span><b id="preloader-gf">00.0</b> GF</span></div>
@@ -38,12 +38,12 @@
 
 <header class="nav" id="nav">
   <a href="#hero" class="brand" aria-label="SoleSense, back to top">
-    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5c0 8 3.4 12.6 0 21.5"/><path d="M2.5 20.5c5.5 0 8 4 13.5 4s8-4 13.5-4"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark__fil" d="M16 2.5v19.9"/><path class="mark__scale" d="M20.5 5h3M20.5 9h2M20.5 13h3"/><path d="M2.5 20.5c5.5 0 8 2.9 13.5 2.9s8-2.9 13.5-2.9"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>
     <span>SoleSense<small>BY BATLABS</small></span>
   </a>
   <div class="nav__topic mono">OPEN HARDWARE <b>/</b> FOOT-SENSATION TESTING</div>
   <nav class="nav__links mono" aria-label="Chapters">
-    <a href="#problem">Problem</a><a href="#test">The test</a><a href="#inside">Inside</a><a href="#press" data-press-link>Press</a><a href="#guide">Guide</a><a href="#status">Status</a>
+    <a href="#problem">Problem</a><a href="#test">The test</a><a href="#inside">Inside</a><a href="#press" data-press-link>Press</a><a href="#guide">Guide</a><a href="#status">Status</a><a href="./app.html">App</a>
     <a href="#try" class="nav__cta"><i class="dot"></i> Try the 10 g test</a>
   </nav>
 </header>
@@ -74,6 +74,7 @@
     <div class="hero__cta">
       <a href="#try" class="btn btn--solid"><span>Try the 10 g test</span><i>↘</i></a>
       <a href="#inside" class="btn btn--ghost"><span>See inside</span><i>↓</i></a>
+      <a href="./app.html" class="btn btn--ghost"><span>Open the app</span><i>↗</i></a>
     </div>
   </div>
   <div class="hero__index mono hero__intro"><span>FIG. 01 — LIVE CAD MODEL</span><span>73 PARTS · CURRENT DESIGN</span><span class="hero__hint">MOVE YOUR CURSOR</span></div>
@@ -341,6 +342,15 @@
     </div>
     <div class="stage" id="try-stage"></div>
     <p class="try__kiosk mono"><a href="./test.html" class="cite">OPEN FULL-SCREEN KIOSK MODE ↗</a><span>FOR EXHIBITIONS · CONNECTS TO A SOLESENSE OVER BLUETOOTH</span></p>
+    <div class="appband reveal">
+      <div>
+        <span class="eyebrow mono">THE SOLESENSE APP</span>
+        <h3 class="display display--s">The full test, <em>on record.</em></h3>
+        <p>Four spots on each foot at 1, 10 and 75 gf, then 128 Hz vibration. Every result is kept with the patient, graded against the IWGDF risk groups, and followed over time. For clinics, and for people testing at home with a helper. In English and Arabic.</p>
+        <ul class="chips mono"><li>1 · 10 · 75 GF</li><li>128 HZ VIBRATION</li><li>PATIENT RECORDS</li><li>IWGDF RISK</li><li>HOME MODE</li><li>العربية</li></ul>
+      </div>
+      <a href="./app.html" class="btn btn--solid"><span>Open the app</span><i>↗</i></a>
+    </div>
   </div>
 </section>
 
@@ -349,7 +359,7 @@
 <footer class="foot">
   <div class="wrap foot__grid">
     <div class="foot__brand">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5c0 8 3.4 12.6 0 21.5"/><path d="M2.5 20.5c5.5 0 8 4 13.5 4s8-4 13.5-4"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark__fil" d="M16 2.5v19.9"/><path class="mark__scale" d="M20.5 5h3M20.5 9h2M20.5 13h3"/><path d="M2.5 20.5c5.5 0 8 2.9 13.5 2.9s8-2.9 13.5-2.9"/><path d="M8 27.6c2.6 1.2 5 1.8 8 1.8s5.4-.6 8-1.8" opacity=".5"/></svg>
       <p class="display display--s">A touch you<br>can <em>measure.</em></p>
       <p class="mono">SOLESENSE · A BATLABS PROJECT<br>OPEN HARDWARE · EXPERIMENTAL PROTOTYPE</p>
     </div>
@@ -370,6 +380,7 @@
     </div>
     <div class="foot__col">
       <h4 class="mono">THIS SITE</h4>
+      <a href="./app.html">SoleSense app</a>
       <a href="./test.html">10 g test, kiosk mode</a>
       <a href="https://github.com/samhnoah/solesense-web/blob/main/docs/BLE_PROTOCOL.md" target="_blank" rel="noopener">Bluetooth contract ↗</a>
       <a href="https://github.com/samhnoah/solesense-web" target="_blank" rel="noopener">Website source ↗</a>
