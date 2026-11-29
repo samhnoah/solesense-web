@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#040807">
+<title>SoleSense app</title>
+<meta name="description" content="SoleSense app: run the foot-sensation test, keep patient records and follow results over time. Experimental prototype, not a medical device.">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/jost-400.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Apply saved theme and language before first paint.
+  try {
+    var t = localStorage.getItem('ss.theme'), l = localStorage.getItem('ss.lang');
+    if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    if (l === 'ar') { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div id="app" class="app"></div>
+<noscript><p style="padding:24px">The SoleSense app needs JavaScript.</p></noscript>
+<script type="module" src="./src/app/main.ts"></script>
+</body>
+</html>

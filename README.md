@@ -20,6 +20,10 @@ Live at <https://samhnoah.github.io/solesense-web/>.
 | 07 Status | What is done, what is next, the captioned 7:49 assembly video, and the prototype notice. |
 | 08 Try the test | The 10 g screening demo: three or ten spots, either foot, simulated device or a SoleSense over Bluetooth. |
 
+`app.html` is the SoleSense app: patient records, the full 1 / 10 / 75 gf and
+128 Hz vibration test, results with IWGDF risk and suggestions, and device
+control, in English and Arabic, light and dark. See `docs/APP.md`.
+
 `test.html` is the same test in full-screen kiosk mode for exhibitions, with a QR
 code and automatic reset (an abandoned test clears after 2 minutes, results after
 60 seconds). Nothing is stored.
@@ -72,7 +76,9 @@ are left out. Rebuild the model whenever the CAD changes.
 | `src/test/` | The 10 g test, the simulated device and Bluetooth |
 | `src/data/foot.ts` | Foot-guide outlines and windows, generated from the laser-cut SVGs |
 | `docs/BLE_PROTOCOL.md` | The Bluetooth contract the firmware has to meet |
+| `app.html`, `src/app/` | The SoleSense app (see `docs/APP.md`) |
+| `docs/DEVICE_PROTOCOL.md` | Commands the apps need from the firmware (draft v2) |
 | `src/styles/main.css` | Colours, type and every component |
 
-Fonts: VG5000 by Justin Bihan / Velvetyne and Jost, both SIL OFL 1.1 (licences in
+Fonts: VG5000 by Justin Bihan / Velvetyne, Jost, and Noto Kufi Arabic (app), all SIL OFL 1.1 (licences in
 `public/fonts/`). Statistics are cited on the page next to each number.
