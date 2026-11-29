@@ -87,6 +87,7 @@ function renderShell(tab: string): void {
       <nav class="top__nav" aria-label="Main">${nav}</nav>
       <div class="top__end">
         <span class="proto" title="${tx('app.notMedical')}">${tx('app.proto')}</span>
+        <a class="icon-btn" href="./index.html" aria-label="${tx('nav.siteLabel')}" title="${tx('nav.siteLabel')}">${ico.globe}</a>
         <a class="devpill${devOn ? ' is-on' : ''}" href="#/device"><i></i><span>${devOn ? esc(db.device.name) : tx('device.sim')}</span></a>
         <button class="icon-btn" data-act="lang" aria-label="${tx('nav.langLabel')}" lang="${lang === 'ar' ? 'en' : 'ar'}" style="width:auto;padding:0 12px;border-radius:999px;font-size:14px">${tx('nav.lang')}</button>
         <button class="icon-btn" data-act="theme" aria-label="${tx(theme() === 'dark' ? 'nav.toLight' : 'nav.toDark')}">${theme() === 'dark' ? ico.sun : ico.moon}</button>

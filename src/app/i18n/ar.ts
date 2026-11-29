@@ -10,7 +10,7 @@ export const ar: Messages = {
     dashboard: 'لوحة التحكم', patients: 'المرضى', alerts: 'التنبيهات', device: 'الجهاز',
     home: 'الرئيسية', test: 'الاختبار', history: 'السجل', me: 'حسابي',
     switchUser: 'تبديل المستخدم', lang: 'English', langLabel: 'التبديل إلى الإنجليزية',
-    toDark: 'الوضع الداكن', toLight: 'الوضع الفاتح', site: 'الموقع',
+    toDark: 'الوضع الداكن', toLight: 'الوضع الفاتح', site: 'الموقع', siteLabel: 'فتح موقع سول سينس',
   },
   start: {
     label: 'تطبيق سول سينس',

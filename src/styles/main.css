@@ -6,7 +6,7 @@
    Type follows the BatLabs family: VG5000 display, Jost reading text.
    ═══════════════════════════════════════════════════════════════ */
 
-@font-face { font-family: 'VG5000'; src: url('/fonts/vg5000.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'VG5000'; src: url('/fonts/vg5000.woff2') format('woff2'); font-display: swap; ascent-override: 80%; descent-override: 20%; line-gap-override: 20%; }
 @font-face { font-family: 'Jost'; font-weight: 400; src: url('/fonts/jost-400.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Jost'; font-weight: 500; src: url('/fonts/jost-500.woff2') format('woff2'); font-display: swap; }
 
@@ -73,6 +73,7 @@ button, select { font: inherit; color: inherit; }
 /* ───────────── Mark ───────────── */
 .mark { width: 34px; height: 34px; fill: none; stroke: var(--teal); stroke-width: 2; stroke-linecap: round; }
 .mark .mark__fil { stroke: var(--amber); }
+.mark .mark__scale { opacity: .75; }
 .mark--xl { width: 54px; height: 54px; stroke-width: 1.6; }
 
 /* ───────────── Buttons ───────────── */
@@ -398,6 +399,11 @@ main { position: relative; z-index: 2; }
 
 /* ───────────── 08 · Try (test stage) ───────────── */
 .try { background: var(--ink); }
+.appband { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 48px; align-items: end; margin-top: clamp(60px, 10vh, 110px); padding: clamp(24px, 3vw, 40px); border: 1px solid var(--line-2); background: radial-gradient(70% 90% at 0% 0%, rgba(60, 232, 207, .1), transparent 70%), var(--ink-2); }
+.appband h3 { margin-bottom: 18px; }
+.appband p { margin: 0; }
+.appband .chips li:last-child { letter-spacing: 0; font-family: var(--body); font-size: 12px; }
+@media (max-width: 760px) { .appband { grid-template-columns: 1fr; } }
 .try__kiosk { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-top: 18px; color: var(--dim); font-size: 9.5px; }
 
 .stage { position: relative; border: 1px solid var(--line-2); background:
