@@ -242,7 +242,20 @@ main { position: relative; z-index: 2; }
 .buckle__read b { display: block; color: var(--amber); margin: 6px 0 12px; font-variant-numeric: tabular-nums; }
 .buckle__read b u { text-decoration: none; font-size: .45em; margin-left: .15em; color: var(--muted); }
 .buckle__read p { min-height: 3.2em; }
+.oled { position: relative; margin: 12px 0 18px; padding: 14px 16px 12px; border-radius: 10px; background: #020304; border: 10px solid #d9dfdc; box-shadow: inset 0 0 0 1px #0d1615, 0 0 0 1px var(--line-2); color: #a8fff2; font-family: var(--mono); max-width: 360px; aspect-ratio: 2 / 1.1; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 6px; transition: box-shadow .3s; }
+.oled__top, .oled__foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .08em; color: #a8fff2; opacity: .85; }
+.oled__val { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
+.oled__val b { font-family: var(--mono); font-weight: 600; font-size: clamp(44px, 4.4vw, 60px); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: #a8fff2; }
+.oled__val u { text-decoration: none; font-size: 13px; opacity: .8; }
+.oled__bar { position: relative; height: 10px; border: 1px solid rgba(168, 255, 242, .6); }
+.oled__bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #a8fff2; }
+.oled__band { position: absolute; top: -4px; bottom: -4px; left: calc(8.5 / 15 * 100%); width: calc(3 / 15 * 100%); border-left: 1px solid #a8fff2; border-right: 1px solid #a8fff2; }
+.oled__hold { height: 2px; background: rgba(168, 255, 242, .15); }
+.oled__hold i { display: block; height: 100%; width: 0; background: #a8fff2; }
+.oled.is-band { box-shadow: inset 0 0 0 1px #0d1615, 0 0 0 1px var(--teal), 0 0 28px rgba(60, 232, 207, .25); }
+.oled.is-done .oled__foot [data-oled-msg] { background: #a8fff2; color: #020304; padding: 0 4px; opacity: 1; }
 @media (max-width: 900px) {
+  .oled { max-width: 300px; margin: 6px 0 8px; }
   .buckle__grid { grid-template-columns: 1fr; gap: 18px; }
   .buckle__steps { display: none; }
   .buckle__read b { margin: 2px 0 6px; }

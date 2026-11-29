@@ -120,8 +120,8 @@
   <div class="wrap">
     <div class="ch__head">
       <span class="eyebrow mono">03 / THE TEST</span>
-      <h2 class="display" data-split>Ten grams.<br><em>Give or take.</em></h2>
-      <p class="lead reveal">The standard screen is a nylon monofilament. A clinician presses it against the sole until it bends, at about 10 grams of force. If the patient can’t feel it, that part of the foot has lost its protective sensation.</p>
+      <h2 class="display" data-split>Ten grams.<br><em>Measured, not guessed.</em></h2>
+      <p class="lead reveal">The standard screen is a nylon monofilament. A clinician presses it against the sole until it bends, at about 10 grams of force. If the patient can’t feel it, that part of the foot has lost its protective sensation. SoleSense uses a filament just as thin, but it stays straight: the head measures the force itself and tells the hand when 10 grams is reached.</p>
     </div>
   </div>
 
@@ -129,20 +129,26 @@
     <div class="buckle__stage">
       <div class="wrap buckle__grid">
         <figure class="buckle__fig">
-          <canvas id="buckle-canvas" role="img" aria-label="Animation: a nylon filament presses into skin. The force rises until the filament bends at about 10 grams, then stops rising. A shaded band shows how much the bending force varies between filaments."></canvas>
-          <span class="mono buckle__tag">FIG. 03 — MONOFILAMENT, SIDE VIEW · SCROLL TO PRESS</span>
+          <canvas id="buckle-canvas" role="img" aria-label="Animation: the SoleSense pressure head presses its straight filament into the sole. Inside the head, a printed spring gives way and a magnet moves toward a Hall sensor. A graph shows the force rising to 10 grams and being held there."></canvas>
+          <span class="mono buckle__tag">FIG. 03 — SOLESENSE PRESSURE HEAD, CUTAWAY · SCROLL TO PRESS</span>
         </figure>
         <div class="buckle__side">
           <ol class="buckle__steps mono" id="buckle-steps">
             <li class="is-on"><b>01</b> Contact</li>
             <li><b>02</b> Load rises</li>
-            <li><b>03</b> Buckles at ≈ 10 g</li>
-            <li><b>04</b> But which 10 g?</li>
+            <li><b>03</b> 10 g reached</li>
+            <li><b>04</b> Held and recorded</li>
           </ol>
           <div class="buckle__read">
-            <span class="mono">FORCE AT THE TIP</span>
-            <b class="display display--m"><span id="buckle-gf">0.0</span><u>g</u></b>
-            <p id="buckle-note">The filament touches the skin.</p>
+            <span class="mono">THE DEVICE SCREEN</span>
+            <div class="oled" role="img" aria-label="The SoleSense screen shows the force in grams, a bar toward the 10 gram target, and a message when the target is reached and held.">
+              <div class="oled__top mono"><span>SOLESENSE · P-HEAD</span><span data-oled-state>READY</span></div>
+              <div class="oled__val"><b id="buckle-gf">0.0</b><u>GF</u></div>
+              <div class="oled__bar"><span class="oled__band"></span><i data-oled-fill></i></div>
+              <div class="oled__hold"><i data-oled-hold></i></div>
+              <div class="oled__foot mono"><span>SITE 1 · BIG TOE</span><span data-oled-msg>TARGET 10.0 GF</span></div>
+            </div>
+            <p id="buckle-note">The straight filament touches the skin. The screen reads zero.</p>
           </div>
         </div>
       </div>

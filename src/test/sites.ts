@@ -25,11 +25,19 @@ const ALL: Record<SiteId, Site> = {
   dorsum: { id: 'dorsum', x: 84, y: 58, name: 'Top of the foot, between the first two toes', dorsal: true },
 }
 
-export type MapId = 'three' | 'ten'
+export type MapId = 'four' | 'three' | 'ten'
 export type Foot = 'left' | 'right'
 export type Answer = 'felt' | 'notFelt'
 
 export const MAPS: Record<MapId, Site[]> = {
+  // The four windows of the clear foot guide, and the SoleSense app's test sites:
+  // big toe, first, third and fifth metatarsal heads. Positions are the window centres.
+  four: [
+    { id: 'hallux', x: 101.2, y: 27.6, name: 'Big toe' },
+    { id: 'mth1', x: 102.5, y: 87.4, name: 'Ball of the foot, under the big toe' },
+    { id: 'mth3', x: 64.0, y: 84.8, name: 'Ball of the foot, middle' },
+    { id: 'mth5', x: 27.6, y: 105.6, name: 'Ball of the foot, under the little toe' },
+  ],
   // Three-site map used in IWGDF guidance: hallux, first and fifth metatarsal heads
   three: [ALL.hallux, ALL.mth1, ALL.mth5],
   // Classic ten-site Semmes-Weinstein map
