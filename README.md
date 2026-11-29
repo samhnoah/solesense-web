@@ -18,7 +18,7 @@ Live at <https://samhnoah.github.io/solesense-web/>.
 | 05 Press it | Hold the button or Space. The carriage moves, the flexure beams bend in a shader, and force, travel, field and Hall output update from the hardware repository's own sizing equations. The device's OLED shows the reading too. |
 | 06 Foot guide | The clear acrylic template from the real laser-cut SVGs, with all five sizes. |
 | 07 Status | What is done, what is next, the captioned 7:49 assembly video, and the prototype notice. |
-| 08 Try the test | The 10 g screening demo: three or ten spots, either foot, simulated device or a SoleSense over Bluetooth. |
+| 08 Try the test | The 10 g screening demo: four spots (the foot guide's windows), either foot, simulated device or a SoleSense over Bluetooth. |
 
 `app.html` is the SoleSense app: patient records, the full 1 / 10 / 75 gf and
 128 Hz vibration test, results with IWGDF risk and suggestions, and device

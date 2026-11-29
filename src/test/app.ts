@@ -31,7 +31,7 @@ export interface TestOptions { kiosk?: boolean; onActive?: (active: boolean) => 
 export function mountTest(root: HTMLElement, opts: TestOptions = {}): void {
   const src = new ForceSource()
   let stage: Stage = 'setup'
-  let mapId: MapId = 'three'
+  const mapId: MapId = 'four'
   let feet: 'both' | Foot = 'right'
   let idx = 0
   let phase: Phase = 'ready'
@@ -85,11 +85,7 @@ export function mountTest(root: HTMLElement, opts: TestOptions = {}): void {
     panel.innerHTML = `
       <span class="t__banner mono">DEMONSTRATION WITH A PROTOTYPE · NOT A MEDICAL TEST</span>
       <h3>Set up <em>the test.</em></h3>
-      <p>One light press at each marked spot. After each press, say whether it was felt.</p>
-      <fieldset class="t__fs"><legend class="mono">Spots</legend><div class="t__opts">
-        <label class="opt"><input type="radio" name="map" value="three" ${mapId === 'three' ? 'checked' : ''}><span><b>Three spots</b><small>Big toe and two points on the ball of the foot. The quick screening map.</small></span></label>
-        <label class="opt"><input type="radio" name="map" value="ten" ${mapId === 'ten' ? 'checked' : ''}><span><b>Ten spots</b><small>Toes, ball, arch, heel and the top of the foot. The classic full map.</small></span></label>
-      </div></fieldset>
+      <p>One light 10 g press at each of the four spots the foot guide marks: the big toe and three points across the ball of the foot. After each press, say whether it was felt.</p>
       <fieldset class="t__fs"><legend class="mono">Feet</legend><div class="t__opts t__opts--3">
         <label class="opt"><input type="radio" name="feet" value="right" ${feet === 'right' ? 'checked' : ''}><span><b>Right</b></span></label>
         <label class="opt"><input type="radio" name="feet" value="left" ${feet === 'left' ? 'checked' : ''}><span><b>Left</b></span></label>
@@ -245,7 +241,6 @@ export function mountTest(root: HTMLElement, opts: TestOptions = {}): void {
   })
   root.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement
-    if (input.name === 'map') { mapId = input.value as MapId; renderMap() }
     if (input.name === 'feet') { feet = input.value as 'both' | Foot; renderMap() }
   })
 
