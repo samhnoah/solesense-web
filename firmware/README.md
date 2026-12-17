@@ -43,13 +43,13 @@ This unit's case hides roughly the top 10 to 14 rows of the OLED. Every screen d
 
 ## Button map (v0.3)
 
-On-device calibration moved into the settings menu (hold 3 s, Calibrate): wait for the load, press onto the balance,
+On-device calibration moved into the settings menu (hold 1.5 s, Calibrate): wait for the load, press onto the balance,
 click to record, "Happy with this?", then the next load. Set `CAL_FIRST_MODE = true` to start in it at power-on.
 
 
 ## v0.4: the full test
 
-Power on: logo, then a menu with **Start test** and **Settings**. Click = next, hold 1 s = select, hold 3 s = settings.
+Power on: logo, then a menu with **Start test** and **Settings**. Click = next, hold 1 s = select, hold 1.5 s = settings.
 
 - **Start test** runs filament 1 g (green), 10 g (blue), 75 g (red); for each, the right foot then the left, spots 1 to 4.
   Press until the target force is reached: the screen flashes, then "Felt it?" (click = switch, hold 1 s = choose).
