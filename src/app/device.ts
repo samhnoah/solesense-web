@@ -58,6 +58,9 @@ class Device {
   linkId = ''
   /** Firmware version the device reports. */
   fwVersion = ''
+  private calIn: { n: number; ok: boolean; pts: { gf: number; dmv: number }[] } | null = null
+  /** Set when the app put its saved calibration back onto the device. */
+  calRestored = false
   /** What the device screen is showing: home, settings, test, cal. */
   devState = 'home'
   run: Run | null = null
@@ -135,6 +138,13 @@ class Device {
     const r = this.run
     switch (name) {
       case 'cfg': if ('legs' in kv) this.cfg = { legs: n('legs'), fil: n('fil') }; if ('bt' in kv) this.btOn = n('bt') !== 0; break
+      case 'cal': this.calIn = { n: n('n'), ok: n('ok') === 1, pts: [] }; if (this.calIn.n === 0) this.calLost(); break
+      case 'calpt':
+        if (this.calIn) {
+          this.calIn.pts.push({ gf: n('gf'), dmv: n('dmv') })
+          if (this.calIn.pts.length === this.calIn.n && this.calIn.ok) { db.device.calBackup = this.calIn.pts; db.device.calibratedAt = new Date().toISOString(); save(); this.uncalibrated = false }
+        }
+        break
       case 'link': this.linkId = kv.id ?? ''; this.fwVersion = kv.fw ?? ''; break
       case 'state': this.devState = kv.state ?? Object.keys(kv)[0] ?? 'home'; break
       case 'start':
@@ -158,6 +168,18 @@ class Device {
     this.cfg = { legs, fil }
     void this.wire?.send(`S ${legs} ${fil}`)
     this.emit()
+  }
+  /** The device reports an empty calibration table: put back the copy this app saved, if it has one. */
+  private calLost(): void {
+    const pts = db.device.calBackup
+    if (!this.isFw || !pts || pts.length === 0) return
+    void (async () => {
+      await this.wire?.send('x')
+      for (const p of pts) await this.wire?.send(`A ${p.gf} ${p.dmv}`)
+      await this.wire?.send('w')
+      this.calRestored = true
+      this.emit()
+    })()
   }
   /** Switch Bluetooth off on the device. The link drops; turn it on again from the device's Settings. */
   bluetoothOff(): void { if (this.isFw) void this.wire?.send('B 0') }

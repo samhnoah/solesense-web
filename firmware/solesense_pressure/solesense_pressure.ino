@@ -381,6 +381,11 @@ void addPoint(float gf, float dmv) {
   cal.gf[i] = gf; cal.dmv[i] = dmv; cal.count[i] = 1;
 }
 
+void sendCal() {
+  Link.printf("@cal n=%d ok=%d\n", cal.n, (cal.n > 0 && calDirection() != 0) ? 1 : 0);
+  for (int i = 0; i < cal.n; i++) Link.printf("@calpt gf=%.3f dmv=%.3f\n", cal.gf[i], cal.dmv[i]);
+}
+
 void saveCal() {
   prefs.begin("solesense", false);
   prefs.putInt("n", cal.n);
@@ -389,6 +394,7 @@ void saveCal() {
   prefs.putBytes("cnt", cal.count, sizeof(cal.count));
   prefs.end();
   Link.printf("# saved %d points to flash\n", cal.n);
+  sendCal();
 }
 
 void loadCal() {
@@ -691,6 +697,11 @@ void handleCommand(char *line) {
     case 'd': if (cal.n) { cal.n--; Link.println("# removed highest-gf point"); } break;
     case 'x': cal.n = 0; Link.println("# table cleared (w to save)"); break;
     case 'w': saveCal(); break;
+    case 'A': {  // A <gf> <dmv>: add a point (the app restoring a saved calibration)
+      float g = 0, d = 0;
+      if (sscanf(line + 1, "%f %f", &g, &d) == 2 && g > 0) addPoint(g, d);
+      break;
+    }
     case 'n': {
       Stats s = averageFor(5000, "NOISE");
       bool o;
@@ -725,7 +736,7 @@ void handleCommand(char *line) {
     }
     case 'B': setBle(arg != 0); break;
     case 'D': bleDisconnect(); break;
-    case 'G': sendCfg(); Link.printf("@state %s\n", curState); break;
+    case 'G': sendCfg(); sendCal(); Link.printf("@state %s\n", curState); break;
     case 'h': case '?': printHelp(); break;
     case 0: break;
     default: Link.println("# unknown command, h for help");

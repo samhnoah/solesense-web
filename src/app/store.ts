@@ -85,6 +85,8 @@ export interface DeviceState {
   battery: number
   head: 'pressure' | 'vibration'
   calibratedAt: string
+  /** Copy of the device's calibration table, so the app can put it back if the device loses it. */
+  calBackup?: { gf: number; dmv: number }[]
   cassette: 'soft' | 'standard' | 'stiff'
   sdRecords: number
   lastSync: string

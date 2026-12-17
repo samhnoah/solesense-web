@@ -144,3 +144,6 @@ and publishes it as the `android-latest` release.
 - `@cfg` now carries `bt=0|1`. On the device: Settings, Bluetooth and Disconnect app.
 
 - `C <name>`: the app tells the device what to call it. The device replies `@link name=SoleSense fw=0.4.2 id=<address of the app>` and shows the name and address under Settings, Connection.
+
+- `@cal n= ok=` then one `@calpt gf= dmv=` per point: sent after each calibration save and on `G`. The app keeps a copy.
+- `A <gf> <dmv>`: add one point. With `x` (clear) and `w` (save) the app restores its copy if the device reports `@cal n=0`.
