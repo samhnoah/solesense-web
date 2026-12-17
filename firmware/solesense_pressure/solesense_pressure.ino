@@ -329,8 +329,10 @@ Stats averageFor(uint32_t ms, const char *what, BusyDraw draw = drawBusy) {
 // +1 if mV rises with force, -1 if it falls (magnet flipped), 0 if invalid.
 int calDirection() {
   if (cal.n < 1) return 0;
-  int dir = cal.dmv[0] > 0 ? 1 : -1;
-  float prev = 0;
+  // Direction comes from the highest load. A light load can read slightly below
+  // the tare (noise), so the first point may be negative.
+  int dir = cal.dmv[cal.n - 1] > 0 ? 1 : -1;
+  float prev = -1e9f;
   for (int i = 0; i < cal.n; i++) {
     float x = cal.dmv[i] * dir;
     if (x <= prev) return 0;  // not monotonic: refuse to convert
@@ -348,7 +350,7 @@ float forceFromDelta(float d, bool *over) {
   float x = d * dir, px = 0, pg = 0;
   for (int i = 0; i < cal.n; i++) {
     float xi = cal.dmv[i] * dir, gi = cal.gf[i];
-    if (x <= xi) return pg + (x - px) * (gi - pg) / (xi - px);
+    if (x <= xi) return (xi - px > 1e-6f) ? pg + (x - px) * (gi - pg) / (xi - px) : gi;
     px = xi; pg = gi;
   }
   *over = true;
