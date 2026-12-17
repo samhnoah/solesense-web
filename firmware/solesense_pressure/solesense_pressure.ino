@@ -415,6 +415,15 @@ void loadCal() {
     cal.dmv[0] = 0.01f;
     saveCal();
   }
+  // Factory table: used when the device has no valid calibration, so it always
+  // comes up calibrated. A calibration you save later replaces it.
+  if (cal.n == 0 || calDirection() == 0) {
+    cal.n = 3;
+    cal.gf[0] = 1;  cal.dmv[0] = 0.01f; cal.count[0] = 1;
+    cal.gf[1] = 10; cal.dmv[1] = 0.17f; cal.count[1] = 1;
+    cal.gf[2] = 75; cal.dmv[2] = 1.08f; cal.count[2] = 1;
+    saveCal();
+  }
 }
 
 void listCal() {
