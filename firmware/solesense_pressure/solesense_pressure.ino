@@ -5,6 +5,10 @@
 // shows/logs the result. Board: ESP32-WROOM-32 dev board ("ESP32 Dev Module").
 // Pin map: hardware/docs/WIRING_AND_CALIBRATION.md.
 //
+// CAL_FIRST_MODE (below) makes the unit start in a guided calibration: wait
+// for 1 gf, press onto the balance, click to record, "Happy with this?", then
+// 10 gf and 75 gf. Set it to false for the normal home screen at power-on.
+//
 // v0.2 adds an on-device interface on the 128x64 OLED and the one button:
 //
 //   power on     animated SoleSense logo, then the tip is zeroed (keep it free)
@@ -69,6 +73,15 @@ const float TARGETS_GF[N_TARGETS] = {1.0f, 10.0f, 75.0f};
 constexpr float GAUGE_MAX_GF = 75.0f;
 
 constexpr int MAX_POINTS = 16;
+
+// ---------- Screen alignment on this unit ----------
+// The OLED sits slightly behind the case window: from the photos, roughly the
+// top 10-14 rows are hidden (the yellow band is mostly cut off). Screens
+// written for this unit draw only in rows UI_TOP..63, and keep 2 px side margins.
+constexpr int UI_TOP = 16;
+
+// true = at power-on go straight into the guided calibration (1, 10, 75 gf).
+constexpr bool CAL_FIRST_MODE = true;
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 bool haveOled = false;
@@ -365,10 +378,10 @@ void drawBusy(const char *label, float frac) {
   if (!haveOled) return;
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
-  oled.setTextSize(2); oled.setCursor(0, 14); oled.print(label);
-  oled.setTextSize(1); oled.setCursor(0, 38); oled.print("hold still");
-  oled.drawRect(0, 52, 128, 8, SSD1306_WHITE);
-  oled.fillRect(2, 54, (int)(124 * constrain(frac, 0.0f, 1.0f)), 4, SSD1306_WHITE);
+  oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print(label);
+  oled.setTextSize(1); oled.setCursor(2, 38); oled.print("hold still");
+  oled.drawRect(2, 52, 124, 8, SSD1306_WHITE);
+  oled.fillRect(4, 54, (int)(120 * constrain(frac, 0.0f, 1.0f)), 4, SSD1306_WHITE);
   oled.display();
 }
 
@@ -393,8 +406,14 @@ void drawGauge(int y, float gf, float target) {
 void rightText(int y, const char *fmt, float v) {
   char b[24]; snprintf(b, sizeof(b), fmt, v);
   oled.setTextSize(1);
-  oled.setCursor(128 - 6 * (int)strlen(b), y);
+  oled.setCursor(126 - 6 * (int)strlen(b), y);
   oled.print(b);
+}
+
+void rightStr(int y, const char *t) {
+  oled.setTextSize(1);
+  oled.setCursor(126 - 6 * (int)strlen(t), y);
+  oled.print(t);
 }
 
 void drawBigValue(const Reading &r, int y) {
@@ -426,15 +445,14 @@ void drawHome(const Reading &r) {
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
-  oled.setCursor(0, 0);
+  oled.setCursor(2, UI_TOP + 1);
   if (r.head != HEAD_PRESSURE) oled.print(headName(r.head));
   else if (cal.n == 0) oled.print("UNCALIBRATED");
   else if (calDirection() == 0) oled.print("CAL INVALID");
   else oled.print("SoleSense");
-  if (logging) { oled.setCursor(104, 0); oled.print("LOG"); }
-  drawBigValue(r, 12);
-  drawGauge(42, r.gf, 0);
-  drawHint("click:test  hold:menu", "keep holding: menu", LONG_MS);
+  if (logging) rightStr(UI_TOP + 1, "LOG");
+  drawBigValue(r, 27);
+  drawGauge(54, r.gf, 0);
   oled.display();
 }
 
@@ -442,10 +460,10 @@ void showText(const char *l1, const char *l2, const char *l3, uint32_t ms) {
   if (haveOled) {
     oled.clearDisplay();
     oled.setTextColor(SSD1306_WHITE);
-    oled.setTextSize(2); oled.setCursor(0, 4); oled.print(l1);
+    oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print(l1);
     oled.setTextSize(1);
-    oled.setCursor(0, 30); oled.print(l2);
-    oled.setCursor(0, 42); oled.print(l3);
+    oled.setCursor(2, 38); oled.print(l2);
+    oled.setCursor(2, 48); oled.print(l3);
     oled.display();
   }
   uint32_t start = millis();
@@ -549,6 +567,134 @@ void background() {
       if (now - lastFlush > 1000) { logFile.flush(); lastFlush = now; }
     }
   }
+}
+
+// ------------------------------------------------------ guided calibration
+// One load at a time, for the bench: wait -> press to the scale -> click ->
+// record -> "Happy with this?" -> yes (save, next load) or no (redo).
+// Everything is drawn in rows UI_TOP..63 only.
+void drawGuidedWait(float target, int k, const Reading &r, bool steady) {
+  if (!haveOled) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(2);
+  oled.setCursor(2, UI_TOP + 2); oled.printf("%.0f gf", target);
+  char step[8]; snprintf(step, sizeof(step), "%d/%d", k + 1, N_TARGETS);
+  rightStr(UI_TOP + 2, step);
+  oled.setTextSize(1);
+  oled.setCursor(2, 36); oled.printf("%+.2f mV", r.dmv);
+  rightStr(36, steady ? "steady" : "moving");
+  oled.setCursor(2, 46); oled.print("press onto the scale");
+  oled.setCursor(2, 55); oled.printf("click at %.0f g", target);
+  oled.display();
+}
+
+void drawGuidedReview(float target, float d, int sel) {
+  if (!haveOled) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  oled.setCursor(2, UI_TOP + 1); oled.printf("%.0f gf = %+.2f mV", target, d);
+  oled.setCursor(2, 26); oled.print("Happy with this?");
+  oled.setCursor(2, 35); oled.print("click:switch hold:ok");
+  const char *opt[2] = {"Yes, keep it", "No, do it again"};
+  for (int i = 0; i < 2; i++) {
+    int y = 44 + i * 9;
+    bool on = (i == sel);
+    if (on) oled.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
+    oled.setTextColor(on ? SSD1306_BLACK : SSD1306_WHITE);
+    oled.setCursor(4, y); oled.print(opt[i]);
+  }
+  oled.setTextColor(SSD1306_WHITE);
+  oled.display();
+}
+
+// Wait for a click. Hold 3 s in the waiting screen to zero again.
+void runGuidedCal() {
+  bool first = true;                 // the first saved point replaces the old table
+  uint32_t nextDraw = 0;
+  float history[10] = {0}; int hi = 0;
+  swallowButton();
+  Serial.println("# guided calibration: 1, 10, 75 gf");
+  for (int k = 0; k < N_TARGETS; ) {
+    float target = TARGETS_GF[k];
+    // ---- wait for the load, then record on click
+    bool record = false;
+    while (!record) {
+      background();
+      Reading r = readNow();
+      BtnEvent ev = pollButton();
+      if (ev == BTN_LONG) { doTare(); swallowButton(); continue; }
+      if (ev == BTN_SHORT) { record = true; continue; }
+      if ((int32_t)(millis() - nextDraw) >= 0) {
+        nextDraw = millis() + DISPLAY_MS;
+        history[hi++ % 10] = r.dmv;
+        float lo = history[0], hiV = history[0];
+        for (int i = 1; i < 10; i++) { lo = min(lo, history[i]); hiV = max(hiV, history[i]); }
+        drawGuidedWait(target, k, r, (hiV - lo) < 0.15f);
+      }
+    }
+    // ---- record: let the click's jolt settle, then average
+    char label[16]; snprintf(label, sizeof(label), "%.0f gf", target);
+    averageFor(600, label);
+    Stats s = averageFor(AVERAGE_MS, label);
+    float d = s.mean - tareMv;
+    Serial.printf("# CAL_POINT %.2f gf -> %+.2f mV (sd %.3f)\n", target, d, s.sd);
+    swallowButton();
+    if (fabsf(d) < 0.25f) {
+      showText("NO LOAD", "no change seen", "press harder, retry", 2500);
+      continue;
+    }
+    // ---- happy with this?
+    int sel = 0;
+    bool decided = false;
+    while (!decided) {
+      background();
+      BtnEvent ev = pollButton();
+      if (ev == BTN_SHORT) sel = 1 - sel;
+      if (ev == BTN_MEDIUM || ev == BTN_LONG) decided = true;
+      if ((int32_t)(millis() - nextDraw) >= 0) { nextDraw = millis() + DISPLAY_MS; drawGuidedReview(target, d, sel); }
+    }
+    swallowButton();
+    if (sel == 1) { Serial.println("# redo"); continue; }
+    // ---- yes: keep it
+    Calibration backup = cal;
+    if (first) cal.n = 0;
+    addPoint(target, d);
+    if (cal.n > 1 && calDirection() == 0) {
+      cal = backup;
+      showText("CHECK", "reading not above", "the last point", 3000);
+      continue;
+    }
+    first = false;
+    saveCal();
+    Serial.printf("# CAL_SAVED %.2f gf\n", target);
+    k++;
+    // ---- saved: wait for a click so the screen can be read
+    char nxt[24];
+    if (k < N_TARGETS) snprintf(nxt, sizeof(nxt), "click: next %.0f gf", TARGETS_GF[k]);
+    else snprintf(nxt, sizeof(nxt), "click: finish");
+    char got[24]; snprintf(got, sizeof(got), "%.0f gf stored", target);
+    while (true) {
+      background();
+      if (pollButton() != BTN_NONE) break;
+      if ((int32_t)(millis() - nextDraw) >= 0) {
+        nextDraw = millis() + DISPLAY_MS;
+        if (haveOled) {
+          oled.clearDisplay();
+          oled.setTextColor(SSD1306_WHITE);
+          oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print("SAVED");
+          oled.setTextSize(1);
+          oled.setCursor(2, 38); oled.print(got);
+          oled.setCursor(2, 48); oled.print(nxt);
+          oled.display();
+        }
+      }
+    }
+    swallowButton();
+  }
+  Serial.println("# guided calibration done");
+  listCal();
 }
 
 // ------------------------------------------------------------- test trials
@@ -831,7 +977,7 @@ void setup() {
 
   // Welcome animation. The sensor settles while it plays.
   uint32_t t0 = millis(), nextFrame = t0;
-  while (millis() - t0 < 3100) {
+  while (!CAL_FIRST_MODE && millis() - t0 < 3100) {
     uint32_t now = millis();
     if ((int32_t)(now - nextFrame) >= 0) { nextFrame = now + 30; drawSplash(now - t0); updateFilter(); }
   }
@@ -840,7 +986,7 @@ void setup() {
   Head h = detectHead(filtMv);
   Serial.printf("# head: %s (%.0f mV)\n", headName(h), filtMv);
   // Boot tare under the logo: keep the tip unloaded at power-on.
-  Stats s = averageFor(AVERAGE_MS, "ZERO", drawBootBar);
+  Stats s = averageFor(AVERAGE_MS, "ZERO", CAL_FIRST_MODE ? drawBusy : drawBootBar);
   tareMv = s.mean;
   Serial.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
   listCal();
@@ -850,6 +996,8 @@ void setup() {
 
 void loop() {
   static uint32_t nextDisplay = 0;
+  static bool guidedDone = !CAL_FIRST_MODE;
+  if (!guidedDone) { runGuidedCal(); guidedDone = true; swallowButton(); }
   background();
 
   BtnEvent ev = pollButton();
