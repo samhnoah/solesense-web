@@ -8,6 +8,7 @@ import { resultView, testView } from './views/test'
 import { homeHistoryView, homeView, meView } from './views/home'
 import { deviceView } from './views/device'
 import { calibrateView } from './views/calibrate'
+import { runView } from './views/run'
 import { go, myAlerts } from './nav'
 
 export type Cleanup = void | (() => void)
@@ -38,6 +39,7 @@ const routes: Route[] = [
   { re: /^\/test\/([\w-]+)$/, view: testView, role: 'any', tab: 'test' },
   { re: /^\/r\/([\w-]+)$/, view: resultView, role: 'any', tab: 'history' },
   { re: /^\/device$/, view: deviceView, role: 'any', tab: 'device' },
+  { re: /^\/run(?:\/([\w-]+))?$/, view: runView, role: 'any', tab: 'run' },
   { re: /^\/calibrate$/, view: calibrateView, role: 'any', tab: 'device' },
   { re: /^\/home$/, view: homeView, role: 'home', tab: 'home' },
   { re: /^\/history$/, view: homeHistoryView, role: 'home', tab: 'history' },
@@ -74,22 +76,41 @@ function renderShell(tab: string): void {
   const unread = s.role === 'clinician' ? myAlerts().filter((a) => !a.read).length : 0
   const badge = unread ? `<span class="badge">${unread}</span>` : ''
   const items = s.role === 'clinician'
-    ? [['dash', '/dash', 'nav.dashboard', ico.grid, ''], ['patients', '/patients', 'nav.patients', ico.people, ''], ['alerts', '/alerts', 'nav.alerts', ico.bell, badge], ['device', '/device', 'nav.device', ico.device, '']]
-    : [['home', '/home', 'nav.home', ico.home, ''], ['history', '/history', 'nav.history', ico.clock, ''], ['device', '/device', 'nav.device', ico.device, ''], ['me', '/me', 'nav.me', ico.user, '']]
+    ? [['dash', '/dash', 'nav.dashboard', ico.grid, ''], ['patients', '/patients', 'nav.patients', ico.people, ''], ['alerts', '/alerts', 'nav.alerts', ico.bell, badge], ['run', '/run', 'run.nav', ico.play, ''], ['device', '/device', 'nav.device', ico.device, '']]
+    : [['home', '/home', 'nav.home', ico.home, ''], ['history', '/history', 'nav.history', ico.clock, ''], ['run', '/run', 'run.nav', ico.play, ''], ['device', '/device', 'nav.device', ico.device, ''], ['me', '/me', 'nav.me', ico.user, '']]
   const who = s.role === 'clinician' ? clinician(s.clinicianId) : undefined
   const pat = s.role === 'home' ? patient(s.patientId) : undefined
   const name = who?.name ?? pat?.name ?? ''
   const sub = who ? who.title : t('start.home')
   const nav = items.map(([id, href, key, , b]) => `<a href="#${href}"${tab === id ? ' aria-current="page"' : ''}>${tx(key)}${b}</a>`).join('')
+  const snav = items.map(([id, href, key, icon, b]) => `<a href="#${href}"${tab === id ? ' aria-current="page"' : ''}>${icon}<span>${tx(key)}</span>${b}</a>`).join('')
   const tabs = items.map(([id, href, key, icon, b]) => `<a class="tab" href="#${href}"${tab === id ? ' aria-current="page"' : ''}>${icon}${b}<span>${tx(key)}</span></a>`).join('')
   const devOn = device.link !== 'sim'
+  const devName = devOn ? esc(db.device.name) : tx('device.sim')
+  app.classList.add('has-side')
   app.innerHTML = `
+    <aside class="side">
+      <a class="brand" href="#${homePath()}" aria-label="SoleSense">${mark()}<span>SoleSense<small>${s.role === 'clinician' ? 'CLINIC' : 'HOME'}</small></span></a>
+      <nav class="side__nav" aria-label="Main">${snav}</nav>
+      <a class="devcard${devOn ? ' is-on' : ''}" href="#/device">
+        <span class="devcard__dot"><i></i></span>
+        <span class="devcard__txt"><b>${devName}</b><small data-devstate>${devOn ? tx('device.connected') : tx('device.notConnected')}</small></span>
+      </a>
+      <div class="side__foot">
+        <span class="proto" title="${tx('app.notMedical')}">${tx('app.proto')}</span>
+        <div class="side__tools">
+          <a class="icon-btn" href="./index.html" aria-label="${tx('nav.siteLabel')}" title="${tx('nav.siteLabel')}">${ico.globe}</a>
+          <button class="icon-btn" data-act="lang" aria-label="${tx('nav.langLabel')}" lang="${lang === 'ar' ? 'en' : 'ar'}" style="width:auto;padding:0 12px;border-radius:999px;font-size:14px">${tx('nav.lang')}</button>
+          <button class="icon-btn" data-act="theme" aria-label="${tx(theme() === 'dark' ? 'nav.toLight' : 'nav.toDark')}">${theme() === 'dark' ? ico.sun : ico.moon}</button>
+        </div>
+        <button class="who who--side" data-act="switch" aria-label="${tx('nav.switchUser')}"><span class="avatar">${esc(initials(name))}</span><span><b>${esc(name)}</b><small>${esc(sub)}</small></span></button>
+      </div>
+    </aside>
+    <div class="shell__main">
     <header class="top">
       <a class="brand" href="#${homePath()}" aria-label="SoleSense">${mark()}<span>SoleSense<small>${s.role === 'clinician' ? 'CLINIC' : 'HOME'}</small></span></a>
       <nav class="top__nav" aria-label="Main">${nav}</nav>
       <div class="top__end">
-        <span class="proto" title="${tx('app.notMedical')}">${tx('app.proto')}</span>
-        <a class="icon-btn" href="./index.html" aria-label="${tx('nav.siteLabel')}" title="${tx('nav.siteLabel')}">${ico.globe}</a>
         <a class="devpill${devOn ? ' is-on' : ''}" href="#/device"><i></i><span>${devOn ? esc(db.device.name) : tx('device.sim')}</span></a>
         <button class="icon-btn" data-act="lang" aria-label="${tx('nav.langLabel')}" lang="${lang === 'ar' ? 'en' : 'ar'}" style="width:auto;padding:0 12px;border-radius:999px;font-size:14px">${tx('nav.lang')}</button>
         <button class="icon-btn" data-act="theme" aria-label="${tx(theme() === 'dark' ? 'nav.toLight' : 'nav.toDark')}">${theme() === 'dark' ? ico.sun : ico.moon}</button>
@@ -97,11 +118,13 @@ function renderShell(tab: string): void {
       </div>
     </header>
     <main class="view" tabindex="-1"></main>
+    </div>
     <nav class="tabs" aria-label="Main">${tabs}</nav>`
 }
 
 // ── Start: choose who is using the app ──────────────────────────
 function renderStart(): void {
+  app.classList.remove('has-side')
   const clin = db.clinicians.map((c) => `<option value="${c.id}">${esc(c.name)} · ${esc(c.title)}</option>`).join('')
   const pats = db.patients.filter((p) => p.homeLinked).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')
   app.innerHTML = `
@@ -159,13 +182,23 @@ app.addEventListener('click', (e) => {
 applyLang()
 // Keep the top bar's device pill in step with the connection.
 device.on(() => {
-  const pill = app.querySelector<HTMLElement>('.devpill')
-  if (!pill) return
   const on = device.link !== 'sim'
-  pill.classList.toggle('is-on', on)
-  const label = pill.querySelector('span')
   const want = on ? db.device.name : t('device.sim')
-  if (label && label.textContent !== want) label.textContent = want
+  const pill = app.querySelector<HTMLElement>('.devpill')
+  if (pill) {
+    pill.classList.toggle('is-on', on)
+    const label = pill.querySelector('span')
+    if (label && label.textContent !== want) label.textContent = want
+  }
+  const card = app.querySelector<HTMLElement>('.devcard')
+  if (card) {
+    card.classList.toggle('is-on', on)
+    const b = card.querySelector('b')
+    if (b && b.textContent !== want) b.textContent = want
+    const st = card.querySelector('[data-devstate]')
+    const txt = !on ? t('device.notConnected') : device.run && device.run.phase !== 'done' && device.run.phase !== 'stopped' ? t('run.label') : t('device.connected')
+    if (st && st.textContent !== txt) st.textContent = txt
+  }
 })
 window.addEventListener('hashchange', route)
 // Re-render the open screen when data changes elsewhere (another tab).

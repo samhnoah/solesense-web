@@ -1,9 +1,18 @@
-// SoleSense pressure-head firmware, v0.3 (bench UI + Bluetooth)
+// SoleSense pressure-head firmware, v0.4 (full test flow + app sync)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
 // shows/logs the result. Board: ESP32-WROOM-32 dev board ("ESP32 Dev Module").
 // Pin map: hardware/docs/WIRING_AND_CALIBRATION.md.
+//
+// v0.4 is the full test. Power on: logo, then a two-option home menu:
+//   Start test   both feet (right first), filaments 1 g green, 10 g blue, 75 g red,
+//                4 spots per foot. Press until the target force is reached: the
+//                screen flashes, then "Felt it?" (yes / no). Settings lets you
+//                choose the feet and filaments. The app can set the same options,
+//                start the test and answer, and the device reports every step
+//                with "@" lines (see docs/DEVICE_PROTOCOL.md).
+//   Settings     feet, filaments, calibrate, live reading, zero, noise, SD, points.
 //
 // v0.3 adds Bluetooth Low Energy (BLE). The unit advertises as "SoleSense" with
 // the Nordic UART service (6E400001-B5A3-F393-E0A9-E50E24DCCA9E). Everything the
@@ -204,6 +213,37 @@ void startBle() {
   adv->setScanResponse(true);
   BLEDevice::startAdvertising();
 }
+
+// ------------------------------------------------------- test options + sync
+// Feet bits: 1 = right, 2 = left. Filament bits: 1 = 1 g, 2 = 10 g, 4 = 75 g.
+enum RemoteKey { RK_NONE = 0, RK_YES, RK_NO, RK_NEXT, RK_STOP };
+volatile int remoteKey = RK_NONE;     // an answer sent from the app
+volatile bool startReq = false;       // the app asked to start the test
+uint8_t cfgLegs = 3, cfgFil = 7;
+const char *FIL_GRAMS[3] = {"1 g", "10 g", "75 g"};
+const char *FIL_COLOR[3] = {"GREEN", "BLUE", "RED"};
+const char *LEG_NAME[2] = {"RIGHT", "LEFT"};
+const char *curState = "home";
+
+int takeRemote() { int k = remoteKey; remoteKey = RK_NONE; return k; }
+void setState(const char *st) { curState = st; Link.printf("@state %s\n", st); }
+void sendCfg() { Link.printf("@cfg legs=%d fil=%d\n", cfgLegs, cfgFil); }
+void saveCfg() {
+  prefs.begin("solesense", false);
+  prefs.putUChar("legs", cfgLegs);
+  prefs.putUChar("fil", cfgFil);
+  prefs.end();
+  sendCfg();
+}
+void loadCfg() {
+  prefs.begin("solesense", true);
+  cfgLegs = prefs.getUChar("legs", 3);
+  cfgFil = prefs.getUChar("fil", 7);
+  prefs.end();
+  if (!(cfgLegs & 3)) cfgLegs = 3;
+  if (!(cfgFil & 7)) cfgFil = 7;
+}
+int bits(int v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
 
 typedef void (*BusyDraw)(const char *label, float frac);
 void drawBusy(const char *label, float frac);
@@ -575,7 +615,11 @@ void printHelp() {
     "#   n        5 s noise test at current load\n"
     "#   s        status line                 r  toggle plotter stream\n"
     "#   g        toggle SD logging           h  this help\n"
-    "# Button: click = test trials, hold 3 s = settings menu (calibration there).");
+    "#   T        start the test        Y / N  felt / not felt\n"
+    "#   K        next (switch done)    Q  stop the test\n"
+    "#   S <f> <b> set feet (1 right, 2 left, 3 both) and filaments (1, 2, 4 bits)\n"
+    "#   G        send settings and state\n"
+    "# Button: click = next, hold 1 s = select, hold 3 s = settings.");
 }
 
 void printStatus() {
@@ -638,6 +682,21 @@ void handleCommand(char *line) {
     case 's': printStatus(); break;
     case 'r': streaming = !streaming; break;
     case 'g': logging ? stopLog() : startLog(); break;
+    case 'T':
+      if (strcmp(curState, "home") == 0) startReq = true;
+      else Link.println("# busy: the test can start from the home screen only");
+      break;
+    case 'Y': remoteKey = RK_YES; break;
+    case 'N': remoteKey = RK_NO; break;
+    case 'K': remoteKey = RK_NEXT; break;
+    case 'Q': remoteKey = RK_STOP; break;
+    case 'S': {
+      int a = 0, b = 0;
+      if (sscanf(line + 1, "%d %d", &a, &b) == 2 && a >= 1 && a <= 3 && b >= 1 && b <= 7) { cfgLegs = a; cfgFil = b; saveCfg(); }
+      else Link.println("# usage: S <feet 1-3> <filaments 1-7>");
+      break;
+    }
+    case 'G': sendCfg(); Link.printf("@state %s\n", curState); break;
     case 'h': case '?': printHelp(); break;
     case 0: break;
     default: Link.println("# unknown command, h for help");
@@ -814,62 +873,213 @@ void runGuidedCal() {
   listCal();
 }
 
-// ------------------------------------------------------------- test trials
-// A simple bench test: reach each target load in turn. Click moves on.
-void runTest() {
-  if (cal.n == 0 || calDirection() == 0) {
-    showText("CALIBRATE", "first: hold button", "3 s, then Calibrate", 2500);
-    return;
-  }
-  int trial = 0;
-  uint32_t reachedAt = 0, nextDraw = 0;
-  bool reached = false;
+// ------------------------------------------------------------------- the test
+// Order: filament (1 g, 10 g, 75 g) -> foot (right, then left) -> spots 1..4.
+// Every screen can also be driven from the app (K next, Y/N answer, Q stop).
+
+// Show a message and wait for a click (or K from the app). Hold 3 s or Q = stop.
+bool waitClick(const char *l1, const char *l2, const char *l3, const char *hint = "click:go hold3s:stop") {
   swallowButton();
-  Link.println("# test start");
-  while (trial < N_TARGETS) {
+  takeRemote();
+  uint32_t nextDraw = 0;
+  while (true) {
     background();
-    float target = TARGETS_GF[trial];
+    BtnEvent ev = pollButton();
+    int rk = takeRemote();
+    if (ev == BTN_LONG || rk == RK_STOP) return false;
+    if (ev == BTN_SHORT || ev == BTN_MEDIUM || rk == RK_NEXT) { swallowButton(); return true; }
+    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
+      nextDraw = millis() + DISPLAY_MS;
+      oled.clearDisplay();
+      oled.setTextColor(SSD1306_WHITE);
+      oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print(l1);
+      oled.setTextSize(1);
+      oled.setCursor(2, 37); oled.print(l2);
+      oled.setCursor(2, 46); oled.print(l3);
+      oled.setCursor(2, 56); oled.print(hint);
+      oled.display();
+    }
+  }
+}
+
+// The screen flashes when the target force is reached.
+void flashReached(float gf) {
+  if (haveOled) {
+    oled.clearDisplay();
+    oled.setTextColor(SSD1306_WHITE);
+    oled.setTextSize(2); oled.setCursor(22, 30); oled.print("REACHED");
+    oled.setTextSize(1); oled.setCursor(40, 52); oled.printf("%.1f gf", gf);
+    oled.display();
+  }
+  for (int i = 0; i < 8; i++) {
+    if (haveOled) oled.invertDisplay(i % 2 == 0);
+    uint32_t t = millis();
+    while (millis() - t < 110) background();
+  }
+  if (haveOled) oled.invertDisplay(false);
+}
+
+// "Felt it?" Returns 1 felt, 0 not felt, -1 stop.
+int askFelt() {
+  int sel = 0;
+  uint32_t nextDraw = 0;
+  swallowButton();
+  takeRemote();
+  Link.println("@ask felt");
+  while (true) {
+    background();
+    BtnEvent ev = pollButton();
+    int rk = takeRemote();
+    if (ev == BTN_LONG || rk == RK_STOP) return -1;
+    if (rk == RK_YES) return 1;
+    if (rk == RK_NO) return 0;
+    if (ev == BTN_SHORT) sel = 1 - sel;
+    if (ev == BTN_MEDIUM) { swallowButton(); return sel == 0 ? 1 : 0; }
+    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
+      nextDraw = millis() + DISPLAY_MS;
+      oled.clearDisplay();
+      oled.setTextColor(SSD1306_WHITE);
+      oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print("Felt it?");
+      const char *opt[2] = {"Yes, felt it", "No, not felt"};
+      oled.setTextSize(1);
+      for (int i = 0; i < 2; i++) {
+        int y = 37 + i * 9;
+        bool on = (i == sel);
+        if (on) oled.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
+        oled.setTextColor(on ? SSD1306_BLACK : SSD1306_WHITE);
+        oled.setCursor(4, y); oled.print(opt[i]);
+      }
+      oled.setTextColor(SSD1306_WHITE);
+      oled.setCursor(2, 56); oled.print("click:switch hold:ok");
+      oled.display();
+    }
+  }
+}
+
+// One spot: press until the target is reached, flash, ask. Returns 1 felt,
+// 0 not felt, 2 skipped, -1 stop.
+int runSpot(int f, int l, int spot, int n, int total) {
+  float target = TARGETS_GF[f];
+  bool armed = false;
+  uint32_t reachedAt = 0, nextDraw = 0;
+  swallowButton();
+  takeRemote();
+  Link.printf("@step f=%d l=%d s=%d n=%d of=%d\n", f, l, spot, n, total);
+  float gfAtHit = 0;
+  while (true) {
+    background();
     Reading r = readNow();
     BtnEvent ev = pollButton();
-    if (ev == BTN_MEDIUM || ev == BTN_LONG) { Link.println("# test stopped"); return; }
-    if (ev == BTN_SHORT) {
-      Link.printf("# test trial %d target %.0f gf %s\n", trial + 1, target, reached ? "reached" : "skipped");
-      trial++; reached = false; reachedAt = 0;
-      continue;
-    }
-    bool atTarget = r.head == HEAD_PRESSURE && !isnan(r.gf) && r.gf >= target * 0.95f;
-    if (atTarget && !reached) {
+    int rk = takeRemote();
+    if (ev == BTN_LONG || rk == RK_STOP) return -1;
+    if (ev == BTN_MEDIUM || rk == RK_NEXT) return 2;
+    bool ok = r.head == HEAD_PRESSURE && !isnan(r.gf);
+    if (ok && r.gf < target * 0.5f) armed = true;      // lift off between spots
+    bool atTarget = ok && armed && r.gf >= target * 0.95f;
+    if (atTarget) {
       if (!reachedAt) reachedAt = millis();
-      if (millis() - reachedAt > 300) {
-        reached = true;
-        Link.printf("# test trial %d reached %.1f gf (target %.0f)\n", trial + 1, r.gf, target);
-      }
+      if (millis() - reachedAt > 200) { gfAtHit = r.gf; break; }
+    } else {
+      reachedAt = 0;
     }
-    if (!atTarget && !reached) reachedAt = 0;
-
     if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
       nextDraw = millis() + DISPLAY_MS;
       oled.clearDisplay();
       oled.setTextColor(SSD1306_WHITE);
       oled.setTextSize(1);
-      oled.setCursor(2, UI_TOP + 1); oled.printf("TEST %d/%d", trial + 1, N_TARGETS);
-      char tg[16];
-      if (r.head != HEAD_PRESSURE) snprintf(tg, sizeof(tg), "no head");
-      else if (reached) snprintf(tg, sizeof(tg), "REACHED");
-      else snprintf(tg, sizeof(tg), "to %.0f gf", target);
-      rightStr(UI_TOP + 1, tg);
-      drawBigValue(r, 27);
-      drawGauge(54, r.gf, target);
+      oled.setCursor(2, UI_TOP + 1); oled.printf("%s spot %d/4", LEG_NAME[l], spot);
+      char pr[12]; snprintf(pr, sizeof(pr), "%d/%d", n, total);
+      rightStr(UI_TOP + 1, pr);
+      oled.setCursor(2, 27); oled.printf("%s %s", FIL_GRAMS[f], FIL_COLOR[f]);
+      oled.setTextSize(2);
+      oled.setCursor(2, 36);
+      if (!ok) oled.print("--");
+      else oled.print(max(r.gf, 0.0f), r.gf < 10 ? 1 : 0);
+      oled.setTextSize(1);
+      if (!armed) rightStr(40, "lift off");
+      else { char t[12]; snprintf(t, sizeof(t), "to %.0f gf", target); rightStr(40, t); }
+      drawGauge(54, ok ? r.gf : 0, target);
       oled.display();
     }
   }
-  Link.println("# test done");
-  showText("DONE", "all loads tested", "", 1500);
+  Link.printf("@reached f=%d l=%d s=%d gf=%.2f\n", f, l, spot, gfAtHit);
+  flashReached(gfAtHit);
+  int v = askFelt();
+  if (v >= 0) Link.printf("@result f=%d l=%d s=%d v=%d gf=%.2f\n", f, l, spot, v, gfAtHit);
+  return v;
 }
 
-// -------------------------------------------------------------------- menu
-const char *MENU_ITEMS[] = {"Calibrate", "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Back"};
-constexpr int N_MENU = 7;
+void runTest() {
+  if (cal.n == 0 || calDirection() == 0) {
+    showText("CALIBRATE", "first: hold button", "3 s, Calibrate", 2500);
+    return;
+  }
+  uint8_t legs = cfgLegs, fil = cfgFil;
+  int total = bits(legs) * bits(fil) * 4, n = 0;
+  int felt = 0, notFelt = 0, skipped = 0;
+  bool stopped = false;
+  setState("test");
+  Link.printf("@start legs=%d fil=%d of=%d\n", legs, fil, total);
+  for (int f = 0; f < 3 && !stopped; f++) {
+    if (!(fil & (1 << f))) continue;
+    Link.printf("@switch fil=%d\n", f);
+    char l2[24], l3[24];
+    snprintf(l2, sizeof(l2), "%s filament", FIL_COLOR[f]);
+    snprintf(l3, sizeof(l3), "start: %s foot", (legs & 1) ? LEG_NAME[0] : LEG_NAME[1]);
+    if (!waitClick(FIL_GRAMS[f], l2, l3)) { stopped = true; break; }
+    bool firstLeg = true;
+    for (int l = 0; l < 2 && !stopped; l++) {
+      if (!(legs & (1 << l))) continue;
+      if (!firstLeg) {
+        Link.printf("@switch leg=%d\n", l);
+        snprintf(l2, sizeof(l2), "switch to the");
+        snprintf(l3, sizeof(l3), "%s foot", LEG_NAME[l]);
+        char t[12]; snprintf(t, sizeof(t), "%s FOOT", LEG_NAME[l]);
+        if (!waitClick(t, l2, l3)) { stopped = true; break; }
+      }
+      firstLeg = false;
+      for (int spot = 1; spot <= 4; spot++) {
+        n++;
+        int v = runSpot(f, l, spot, n, total);
+        if (v < 0) { stopped = true; break; }
+        if (v == 1) felt++; else if (v == 0) notFelt++; else { skipped++; Link.printf("@result f=%d l=%d s=%d v=2 gf=0\n", f, l, spot); }
+      }
+    }
+  }
+  if (stopped) {
+    Link.println("@stop");
+    setState("home");
+    showText("STOPPED", "test ended early", "", 1500);
+    return;
+  }
+  Link.printf("@done felt=%d not=%d skip=%d of=%d\n", felt, notFelt, skipped, total);
+  char l2[24], l3[24];
+  snprintf(l2, sizeof(l2), "felt %d of %d", felt, total);
+  snprintf(l3, sizeof(l3), "not felt %d  skip %d", notFelt, skipped);
+  setState("home");
+  waitClick("DONE", l2, l3, "click: home");
+}
+
+// ---------------------------------------------------------------- live view
+void runLive() {
+  swallowButton();
+  uint32_t nextDraw = 0;
+  while (true) {
+    background();
+    if (pollButton() != BTN_NONE) { swallowButton(); return; }
+    if ((int32_t)(millis() - nextDraw) >= 0) {
+      nextDraw = millis() + DISPLAY_MS;
+      drawHome(readNow());
+    }
+  }
+}
+
+// -------------------------------------------------------------------- menus
+constexpr int N_MENU = 12;
+const char *MENU_ITEMS[N_MENU] = {"Feet", "1 g green", "10 g blue", "75 g red", "Calibrate", "Live reading",
+                                  "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Back"};
+
+const char *legsText() { return cfgLegs == 3 ? "both" : cfgLegs == 1 ? "right" : "left"; }
 
 bool confirmClear() {
   swallowButton();
@@ -919,6 +1129,7 @@ void showPoints() {
 void runMenu() {
   int sel = 0;
   uint32_t nextDraw = 0;
+  setState("settings");
   swallowButton();
   while (true) {
     background();
@@ -926,9 +1137,17 @@ void runMenu() {
     if (ev == BTN_SHORT) sel = (sel + 1) % N_MENU;
     if (ev == BTN_MEDIUM || ev == BTN_LONG) {
       switch (sel) {
-        case 0: runGuidedCal(); break;
-        case 1: doTare(); break;
-        case 2: {
+        case 0: cfgLegs = cfgLegs == 3 ? 1 : cfgLegs == 1 ? 2 : 3; saveCfg(); break;
+        case 1: case 2: case 3: {
+          uint8_t nf = cfgFil ^ (1 << (sel - 1));
+          if (nf == 0) showText("KEEP ONE", "one filament must", "stay on", 1500);
+          else { cfgFil = nf; saveCfg(); }
+          break;
+        }
+        case 4: setState("cal"); runGuidedCal(); setState("settings"); break;
+        case 5: runLive(); break;
+        case 6: doTare(); break;
+        case 7: {
           Stats s = averageFor(5000, "NOISE");
           bool o;
           float g1 = forceFromDelta(s.mean - tareMv, &o), g2 = forceFromDelta(s.mean - tareMv + s.sd, &o);
@@ -938,10 +1157,10 @@ void runMenu() {
           showText("NOISE", l2, l3, 3500);
           break;
         }
-        case 3: logging ? stopLog() : startLog(); break;
-        case 4: showPoints(); break;
-        case 5: if (confirmClear()) { cal.n = 0; Link.println("# table cleared (save from Calibrate to keep)"); } break;
-        case 6: swallowButton(); return;
+        case 8: logging ? stopLog() : startLog(); break;
+        case 9: showPoints(); break;
+        case 10: if (confirmClear()) { cal.n = 0; Link.println("# table cleared (save from Calibrate to keep)"); } break;
+        case 11: swallowButton(); setState("home"); return;
       }
       swallowButton();
       continue;
@@ -959,7 +1178,9 @@ void runMenu() {
         oled.setTextSize(1);
         oled.setCursor(4, y);
         oled.print(MENU_ITEMS[i]);
-        if (i == 3) rightStr(y, logging ? "ON" : "off");
+        if (i == 0) rightStr(y, legsText());
+        else if (i >= 1 && i <= 3) rightStr(y, (cfgFil >> (i - 1)) & 1 ? "on" : "off");
+        else if (i == 8) rightStr(y, logging ? "ON" : "off");
       }
       oled.setTextColor(SSD1306_WHITE);
       oled.setTextSize(1);
@@ -967,6 +1188,38 @@ void runMenu() {
       oled.display();
     }
   }
+}
+
+// Home: Start test / Settings. The last line shows what will be tested.
+void drawHomeMenu(int sel) {
+  if (!haveOled) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  oled.setCursor(2, UI_TOP + 1); oled.print("SoleSense");
+  rightStr(UI_TOP + 1, bleConnected ? "BT" : "");
+  const char *item[2] = {"Start test", "Settings"};
+  for (int i = 0; i < 2; i++) {
+    int y = 28 + i * 11;
+    bool on = (i == sel);
+    if (on) oled.fillRect(0, y - 2, 128, 11, SSD1306_WHITE);
+    oled.setTextColor(on ? SSD1306_BLACK : SSD1306_WHITE);
+    oled.setCursor(6, y); oled.print(item[i]);
+    if (i == 0) rightStr(y, "pressure");
+  }
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setCursor(2, 54);
+  if (cal.n == 0 || calDirection() == 0) {
+    oled.print("NOT CALIBRATED");
+  } else {
+    char b[28], f[12] = "";
+    if (cfgFil & 1) strcat(f, "1");
+    if (cfgFil & 2) strcat(f, f[0] ? "/10" : "10");
+    if (cfgFil & 4) strcat(f, f[0] ? "/75" : "75");
+    snprintf(b, sizeof(b), "%s  %s g", cfgLegs == 3 ? "R+L" : cfgLegs == 1 ? "R" : "L", f);
+    oled.print(b);
+  }
+  oled.display();
 }
 
 // -------------------------------------------------------------------- main
@@ -979,7 +1232,7 @@ void setup() {
 
   Serial.begin(115200);
   delay(200);
-  Link.println("\n# SoleSense pressure-head firmware v0.3");
+  Link.println("\n# SoleSense pressure-head firmware v0.4");
 
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.beginTransmission(0x3C);
@@ -990,6 +1243,7 @@ void setup() {
   Link.printf("# microSD %s\n", haveSd ? "found" : "not found (continuing without it)");
 
   loadCal();
+  loadCfg();
   startBle();
   Link.println("# Bluetooth: advertising as SoleSense");
 
@@ -1014,17 +1268,24 @@ void setup() {
 
 void loop() {
   static uint32_t nextDisplay = 0;
+  static int sel = 0;
   static bool guidedDone = !CAL_FIRST_MODE;
+  static bool announced = false;
   if (!guidedDone) { runGuidedCal(); guidedDone = true; swallowButton(); }
   background();
+  if (!announced) { announced = true; sendCfg(); Link.println("@state home"); }
 
   BtnEvent ev = pollButton();
-  if (ev == BTN_SHORT) { runTest(); swallowButton(); }
-  else if (ev == BTN_LONG) { runMenu(); swallowButton(); }
+  if (ev == BTN_SHORT) sel = 1 - sel;
+  else if (ev == BTN_MEDIUM) {
+    if (sel == 0) runTest(); else runMenu();
+    swallowButton();
+  } else if (ev == BTN_LONG) { runMenu(); swallowButton(); }
+  if (startReq) { startReq = false; runTest(); swallowButton(); }
 
   uint32_t now = millis();
   if ((int32_t)(now - nextDisplay) >= 0) {
     nextDisplay = now + DISPLAY_MS;
-    drawHome(readNow());
+    drawHomeMenu(sel);
   }
 }

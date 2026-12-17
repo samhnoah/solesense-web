@@ -13,6 +13,26 @@ import type { Force } from './store'
 export type Link = 'sim' | 'usb' | 'ble' | 'wifi'
 export type Command = 'setTarget' | 'vibrate' | 'stopVibrate' | 'tare' | 'calibrate' | 'identify' | 'syncSd' | 'status'
 
+/** Result of one spot on the device test: 1 felt, 0 not felt, 2 skipped. */
+export type SpotValue = 0 | 1 | 2
+export type RunPhase = 'switchFil' | 'switchLeg' | 'press' | 'reached' | 'ask' | 'done' | 'stopped'
+/** The device-driven test as the firmware reports it (`@` events). f: 0..2 = 1, 10, 75 gf. l: 0 right, 1 left. s: spot 1..4. */
+export interface Run {
+  legs: number
+  fil: number
+  total: number
+  phase: RunPhase
+  step: { f: number; l: number; s: number; n: number } | null
+  switchTo: { fil?: number; leg?: number } | null
+  results: Record<string, { v: SpotValue; gf: number }>
+  lastGf: number
+  startedAt: number
+  /** Filament in use now (0..2), kept across foot switches. */
+  fNow: number
+}
+export const runKey = (f: number, l: number, s: number) => `${f}-${l}-${s}`
+export const FIL_GF = [1, 10, 75] as const
+
 export interface LogEntry { at: number; cmd: Command | 'device'; arg?: string; ok: boolean; note?: string }
 
 type Listener = () => void
@@ -29,6 +49,12 @@ class Device {
   /** USB: change in Hall output from tare, mV. */
   dmv = 0
   log: LogEntry[] = []
+  /** Test options held on the device (firmware v0.4): feet 1 right, 2 left, 3 both; filaments 1, 2, 4 = 1, 10, 75 gf. */
+  cfg = { legs: 3, fil: 7 }
+  /** What the device screen is showing: home, settings, test, cal. */
+  devState = 'home'
+  run: Run | null = null
+  private eventListeners = new Set<(name: string, kv: Record<string, string>) => void>()
   private holding = false
   private raf = 0
   private last = 0
@@ -46,6 +72,8 @@ class Device {
   on(fn: Listener): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn) }
   /** Every `#` message line the firmware sends, as it arrives. */
   onLine(fn: (line: string) => void): () => void { this.lineListeners.add(fn); return () => this.lineListeners.delete(fn) }
+  /** Every `@` event from the device, after the device model has been updated. */
+  onEvent(fn: (name: string, kv: Record<string, string>) => void): () => void { this.eventListeners.add(fn); return () => this.eventListeners.delete(fn) }
   private emit() { this.listeners.forEach((fn) => fn()) }
 
   /** Firmware commands for the USB link (sole-sense/firmware/README.md). */
@@ -90,9 +118,48 @@ class Device {
         this.lineListeners.forEach((fn) => fn(line))
         this.emit()
       },
+      onEvent: (name, kv) => { this.applyEvent(name, kv); this.eventListeners.forEach((fn) => fn(name, kv)); this.emit() },
       onClose: () => this.onDisconnected(),
     }
   }
+
+  private applyEvent(name: string, kv: Record<string, string>): void {
+    const n = (k: string) => Number(kv[k])
+    const r = this.run
+    switch (name) {
+      case 'cfg': this.cfg = { legs: n('legs'), fil: n('fil') }; break
+      case 'state': this.devState = kv.state ?? Object.keys(kv)[0] ?? 'home'; break
+      case 'start':
+        this.run = { legs: n('legs'), fil: n('fil'), total: n('of'), phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
+        break
+      case 'switch':
+        if (r) { r.step = null; if ('fil' in kv) { r.phase = 'switchFil'; r.switchTo = { fil: n('fil') }; r.fNow = n('fil') } else { r.phase = 'switchLeg'; r.switchTo = { leg: n('leg') } } }
+        break
+      case 'step': if (r) { r.phase = 'press'; r.switchTo = null; r.step = { f: n('f'), l: n('l'), s: n('s'), n: n('n') }; r.fNow = n('f'); r.total = n('of') } break
+      case 'reached': if (r) { r.phase = 'reached'; r.lastGf = n('gf') } break
+      case 'ask': if (r) r.phase = 'ask'; break
+      case 'result': if (r) r.results[runKey(n('f'), n('l'), n('s'))] = { v: n('v') as SpotValue, gf: n('gf') }; break
+      case 'done': if (r) r.phase = 'done'; break
+      case 'stop': if (r) r.phase = 'stopped'; break
+    }
+  }
+
+  /** Change the test options on the device (feet bits, filament bits). The device answers with its own `@cfg`. */
+  setConfig(legs: number, fil: number): void {
+    if (!this.isFw || legs < 1 || fil < 1) return
+    this.cfg = { legs, fil }
+    void this.wire?.send(`S ${legs} ${fil}`)
+    this.emit()
+  }
+  /** Start the test on the device. Same as choosing Start test on its screen. */
+  startTest(): void { this.run = null; this.fwCmd('T') }
+  /** Answer "felt it?" for the spot the device is asking about. */
+  answer(felt: boolean): void { this.fwCmd(felt ? 'Y' : 'N') }
+  /** Continue after a filament or foot switch, or skip the current spot. */
+  next(): void { this.fwCmd('K') }
+  stopTest(): void { this.fwCmd('Q') }
+  clearRun(): void { this.run = null; this.emit() }
+  private fwCmd(c: string): void { if (this.isFw) void this.wire?.send(c) }
 
   async connectUsb(): Promise<void> {
     this.error = ''
@@ -104,6 +171,7 @@ class Device {
       await link.open()
       this.wire = link
       this.link = 'usb'
+      setTimeout(() => void this.wire?.send('G'), 400)
       db.device.name = 'SoleSense (USB)'
       db.device.firmware = 'solesense_pressure (bench)'
       save()
@@ -126,6 +194,7 @@ class Device {
       await link.open()
       this.wire = link
       this.link = 'ble'
+      setTimeout(() => void this.wire?.send('G'), 600)
       db.device.name = `${link.name} (Bluetooth)`
       db.device.firmware = 'solesense_pressure (bench)'
       save()
@@ -204,7 +273,7 @@ class Device {
 
   disconnect(): void { void this.wire?.close(); this.onDisconnected() }
 
-  private onDisconnected = () => { this.wire = null; this.link = 'sim'; this.force = 0; this.uncalibrated = false; this.emit() }
+  private onDisconnected = () => { this.wire = null; this.link = 'sim'; this.force = 0; this.uncalibrated = false; this.run = null; this.devState = 'home'; this.emit() }
 }
 
 export const device = new Device()
