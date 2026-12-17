@@ -246,6 +246,10 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
             <div class="gauge__bar"><i data-bar></i><u style="inset-inline-start:${Math.sqrt(target / 75) * 100}%"></u></div>
           </div>
           <button class="btn btn--block" data-next>${tx('run.skip')}</button>`
+      } else if (run.phase === 'zero') {
+        body = `
+          <h2 class="where"><small>${tx('run.step', { s: cur.s })} · ${esc(site)}</small>${tx('run.zeroTitle')}</h2>
+          <p class="say">${tx('run.zeroText')}</p>`
       } else if (run.phase === 'ask') {
         body = `
           <h2 class="where"><small>${tx('run.step', { s: cur.s })} · ${esc(site)}</small>${tx('run.askTitle')}</h2>

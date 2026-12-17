@@ -6,6 +6,7 @@ Read this first in a new chat. It holds the facts, decisions and open issues so 
 - Sam (GitHub `samhnoah`). Studied medicine, now studies at 42 Abu Dhabi. Entry/internship level in front-end (HTML, CSS, JavaScript, Vue).
 - Preferences: explain every acronym next to the word, letter by letter. Give historical background where it helps understanding.
 - Mostly talks by voice: keep replies short and speakable, ask questions in plain words, never in widgets or cards. If it sounds like a side conversation with someone nearby, say so and wait.
+- Standing rule: every change Sam asks for applies to all three: the web app, the phone app (same code, rebuilt as the APK) and the device firmware, unless he says otherwise.
 - Wants the working copy in the cloud (chats and repos), not on the laptop.
 - Laptop is Windows. Arduino IDE 2.3.11. Board: ESP32 Dev Module on COM11 (CP2102 driver). Libraries: Adafruit GFX, SSD1306, BusIO. Phone: Android (no iPhone).
 - Sam flashes by unzipping the firmware zip and pressing Upload. The compile step is slow, so put all firmware changes into one release.
@@ -43,7 +44,7 @@ Logo animation, then home. Start test: a screen says which filament to put on, t
   - `samhnoah/solesense-web`: website and app. Pages deploy from `main`. Site: https://samhnoah.github.io/solesense-web/ . App: .../app.html . Run test page: .../app.html#/run .
   - `samhnoah/sole-sense`: Sam's copy of Mustafa's repo (old v0.1 firmware). Putting v0.4 firmware and a calibration log there was offered; Sam has not answered.
   - Collaborator `ahamedinmotion` must be invited by Sam himself.
-- Firmware: `firmware/solesense_pressure/solesense_pressure.ino`, version 0.4.3 (adds auto re-zero: the force reading is tared at the start and the end of every test, and skipped if the tip looks pressed, a shift over 0.5 mV; only simulated, not yet compiled on hardware). ESP32 Arduino core 3.3.12. About 92 percent of the program partition.
+- Firmware: `firmware/solesense_pressure/solesense_pressure.ino`, version 0.4.4 (adds auto re-zero: the force reading is tared at the start of a test, after every spot once the tip is lifted, and at the end; skipped if the tip looks pressed, a shift over 0.5 mV; only simulated, not yet compiled on hardware). ESP32 Arduino core 3.3.12. About 92 percent of the program partition.
 - Web app: TypeScript, Vite, hash routing, localStorage (`ss.app.v1`), English and Arabic (RTL). Web Bluetooth works in Chrome and Edge (desktop and Android). Web Serial for USB.
 - Phone app (Android): Capacitor 8.7 wrapping the web app, `@capacitor-community/bluetooth-le` 8.4.0, app id `com.batlabs.solesense`. Built in GitHub Actions (workflow "Build Android app") and published to https://github.com/samhnoah/solesense-web/releases/tag/android-latest as `SoleSense.apk`. Plugin 9.x needs a newer Android Gradle plugin, so stay on 8.x.
 - Run test page: requirements checklist (patient chosen, device calibrated, device on home screen), alerts and fix links when Start is pressed with something missing; the patient is mandatory. The run shows at once on Start. Bluetooth on/off and Disconnect buttons. Calibration backup in the app, restored if the device reports an empty table.

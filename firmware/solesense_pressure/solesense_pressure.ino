@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.3 (full test flow + app sync, Bluetooth switch, auto re-zero between tests)
+// SoleSense pressure-head firmware, v0.4.4 (full test flow + app sync, Bluetooth switch, auto re-zero before, between and after spots)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -764,7 +764,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.3 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.4 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -1082,6 +1082,43 @@ int runSpot(int f, int l, int spot, int n, int total) {
   return v;
 }
 
+// Between spots: wait until the tip is lifted (reading back near zero), then
+// re-zero for 2 s so the next spot starts from zero. A click skips the wait; it
+// also gives up after 8 s (autoZero still refuses a pressed tip). false = stop.
+bool zeroBetweenSpots() {
+  Link.println("@zero");
+  swallowButton();
+  takeRemote();
+  uint32_t t0 = millis(), calmAt = 0, nextDraw = 0;
+  while (millis() - t0 < 8000) {
+    background();
+    Reading r = readNow();
+    BtnEvent ev = pollButton();
+    int rk = takeRemote();
+    if (ev == BTN_LONG || rk == RK_STOP) return false;
+    if (ev == BTN_SHORT || ev == BTN_MEDIUM || rk == RK_NEXT) break;
+    if (fabsf(r.dmv) < 0.15f) {
+      if (!calmAt) calmAt = millis();
+      if (millis() - calmAt > 300) break;
+    } else {
+      calmAt = 0;
+    }
+    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
+      nextDraw = millis() + DISPLAY_MS;
+      oled.clearDisplay();
+      oled.setTextColor(SSD1306_WHITE);
+      oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print("LIFT OFF");
+      oled.setTextSize(1);
+      oled.setCursor(2, 37); oled.print("then zeroing 2 s");
+      oled.setCursor(2, 56); oled.print("click:skip wait");
+      oled.display();
+    }
+  }
+  swallowButton();
+  autoZero();
+  return true;
+}
+
 void runTest() {
   if (cal.n == 0 || calDirection() == 0) {
     showText("NOT CALIBRATED", "starting guided", "calibration", 1800);
@@ -1120,6 +1157,7 @@ void runTest() {
         int v = runSpot(f, l, spot, n, total);
         if (v < 0) { stopped = true; break; }
         if (v == 1) felt++; else if (v == 0) notFelt++; else { skipped++; Link.printf("@result f=%d l=%d s=%d v=2 gf=0\n", f, l, spot); }
+        if (n < total && !zeroBetweenSpots()) { stopped = true; break; }  // zero before the next spot
       }
     }
   }

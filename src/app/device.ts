@@ -16,7 +16,7 @@ export type Command = 'setTarget' | 'vibrate' | 'stopVibrate' | 'tare' | 'calibr
 
 /** Result of one spot on the device test: 1 felt, 0 not felt, 2 skipped. */
 export type SpotValue = 0 | 1 | 2
-export type RunPhase = 'switchFil' | 'switchLeg' | 'press' | 'reached' | 'ask' | 'done' | 'stopped'
+export type RunPhase = 'switchFil' | 'switchLeg' | 'press' | 'reached' | 'ask' | 'zero' | 'done' | 'stopped'
 /** The device-driven test as the firmware reports it (`@` events). f: 0..2 = 1, 10, 75 gf. l: 0 right, 1 left. s: spot 1..4. */
 export interface Run {
   legs: number
@@ -156,6 +156,7 @@ class Device {
       case 'step': if (r) { r.phase = 'press'; r.switchTo = null; r.step = { f: n('f'), l: n('l'), s: n('s'), n: n('n') }; r.fNow = n('f'); r.total = n('of') } break
       case 'reached': if (r) { r.phase = 'reached'; r.lastGf = n('gf') } break
       case 'ask': if (r) r.phase = 'ask'; break
+      case 'zero': if (r) r.phase = 'zero'; break
       case 'result': if (r) r.results[runKey(n('f'), n('l'), n('s'))] = { v: n('v') as SpotValue, gf: n('gf') }; break
       case 'done': if (r) r.phase = 'done'; break
       case 'stop': if (r) r.phase = 'stopped'; break
