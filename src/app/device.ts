@@ -54,6 +54,10 @@ class Device {
   cfg = { legs: 3, fil: 7 }
   /** Bluetooth switch on the device (from `@cfg bt=`). */
   btOn = true
+  /** Device id / address reported by the browser, phone or device. */
+  linkId = ''
+  /** Firmware version the device reports. */
+  fwVersion = ''
   /** What the device screen is showing: home, settings, test, cal. */
   devState = 'home'
   run: Run | null = null
@@ -131,6 +135,7 @@ class Device {
     const r = this.run
     switch (name) {
       case 'cfg': if ('legs' in kv) this.cfg = { legs: n('legs'), fil: n('fil') }; if ('bt' in kv) this.btOn = n('bt') !== 0; break
+      case 'link': this.linkId = kv.id ?? ''; this.fwVersion = kv.fw ?? ''; break
       case 'state': this.devState = kv.state ?? Object.keys(kv)[0] ?? 'home'; break
       case 'start':
         this.run = { legs: n('legs'), fil: n('fil'), total: n('of'), phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
@@ -178,7 +183,8 @@ class Device {
       await link.open()
       this.wire = link
       this.link = 'usb'
-      setTimeout(() => void this.wire?.send('G'), 400)
+      setTimeout(() => void this.wire?.send('C Web app (USB)'), 300)
+      setTimeout(() => void this.wire?.send('G'), 500)
       db.device.name = 'SoleSense (USB)'
       db.device.firmware = 'solesense_pressure (bench)'
       save()
@@ -201,7 +207,8 @@ class Device {
       await link.open()
       this.wire = link
       this.link = 'ble'
-      setTimeout(() => void this.wire?.send('G'), 600)
+      setTimeout(() => void this.wire?.send(`C ${isNative ? 'Phone app' : 'Web app'}`), 450)
+      setTimeout(() => void this.wire?.send('G'), 700)
       db.device.name = `${link.name} (Bluetooth)`
       db.device.firmware = 'solesense_pressure (bench)'
       save()
@@ -280,7 +287,7 @@ class Device {
 
   disconnect(): void { void this.wire?.close(); this.onDisconnected() }
 
-  private onDisconnected = () => { this.wire = null; this.link = 'sim'; this.force = 0; this.uncalibrated = false; this.run = null; this.devState = 'home'; this.emit() }
+  private onDisconnected = () => { this.wire = null; this.link = 'sim'; this.fwVersion = ''; this.force = 0; this.uncalibrated = false; this.run = null; this.devState = 'home'; this.emit() }
 }
 
 export const device = new Device()
