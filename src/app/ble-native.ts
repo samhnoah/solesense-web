@@ -29,6 +29,10 @@ export class NativeBleLink implements Wire {
     const { BleClient } = await import('@capacitor-community/bluetooth-le')
     this.ble = BleClient
     await BleClient.initialize({ androidNeverForLocation: true })
+    if (!(await BleClient.isEnabled())) {
+      try { await BleClient.requestEnable() } catch { /* declined */ }
+      if (!(await BleClient.isEnabled())) throw new Error('Bluetooth is off on this phone. Turn it on, then connect again.')
+    }
     const dev = await BleClient.requestDevice({ services: [NUS_SERVICE] })
     this.id = dev.deviceId
     this.name = dev.name || 'SoleSense'

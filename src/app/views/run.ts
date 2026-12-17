@@ -181,7 +181,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
     const spots = (device.cfg.fil ? [0, 1, 2].filter((f) => bit(device.cfg.fil, f)).length : 0) * (device.cfg.legs === 3 ? 2 : 1) * 4
     const calWarn = device.uncalibrated ? `<div class="banner banner--bad">${tx('run.notCal')} <a href="#/calibrate">${tx('run.notCalGo')}</a></div>` : ''
     const busy = device.devState !== 'home' ? `<div class="banner">${tx('run.busy', { screen: device.devState })}</div>` : ''
-    const can = chosenPid && !device.uncalibrated && device.devState === 'home'
+    const can = !device.uncalibrated && device.devState === 'home'
     return `
       <section class="panel run__card">
         <div class="panel__head"><h2>${tx('run.options')}</h2><span class="tag tag--ok">${tx('run.spots', { n: spots })}</span></div>
@@ -192,7 +192,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
         <div class="field"><span>${tx('run.bt')}</span><div class="seg"><button type="button" data-btdisc>${tx('run.btDisc')}</button><button type="button" data-btoff>${tx('run.btOff')}</button></div></div>
         ${calWarn}${busy}
         <button class="btn btn--solid btn--big btn--block" data-start${can ? '' : ' disabled'}>${ico.play}${tx('run.start')}</button>
-        ${chosenPid ? '' : `<p class="muted small">${tx('run.noPatient')}</p>`}
+        
         <p class="muted small">${tx('run.startHint')}</p>
       </section>`
   }
