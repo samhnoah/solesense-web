@@ -29,11 +29,11 @@
 //   power on     animated SoleSense logo, then the tip is zeroed (keep it free)
 //   home screen  live pressure in gf with a gauge
 //   click        start the test trials (1, 10 and 75 gf)
-//   hold 3 s     settings menu (calibrate, zero, noise test, SD log, points)
+//   hold 1.5 s   settings menu (calibrate, zero, noise test, SD log, points)
 //
 //   In menus:   click = next item,  hold 1 s = select.
 //   In the calibration: click = save the point at the target load,
-//                       hold 1 s = skip this target,  hold 3 s = cancel.
+//                       hold 1 s = skip this target,  hold 1.5 s = cancel.
 //
 // The serial commands of v0.1 (t, p, l, d, x, w, n, s, r, g, h) still work and
 // the dmV/gf stream for the app is unchanged.
@@ -73,9 +73,9 @@ constexpr uint32_t DISPLAY_MS = 100;        // 10 Hz display refresh
 constexpr uint32_t AVERAGE_MS = 2000;       // hold time for tare / cal points
 
 // ---------- Button timing ----------
-constexpr uint32_t SHORT_MAX_MS = 800;      // shorter than this = click
+constexpr uint32_t SHORT_MAX_MS = 600;      // shorter than this = click
 constexpr uint32_t SELECT_MS = 1000;        // hold this long = select
-constexpr uint32_t LONG_MS = 3000;          // hold this long = menu / cancel
+constexpr uint32_t LONG_MS = 1500;          // hold this long = menu / cancel
 
 // ---------- Head detection on GPIO34 ----------
 // Pressure head: 49E idles at about half supply plus the magnet's field.
@@ -100,7 +100,7 @@ constexpr int MAX_POINTS = 16;
 constexpr int UI_TOP = 16;
 
 // true = at power-on go straight into the on-device guided calibration (1, 10, 75 gf).
-// It is also in the settings menu (hold the button 3 s, Calibrate).
+// It is also in the settings menu (Settings, Calibrate).
 constexpr bool CAL_FIRST_MODE = false;
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
@@ -423,7 +423,7 @@ struct ButtonState { bool down = false; uint32_t downAt = 0; bool longSent = fal
 
 uint32_t buttonHeldMs() { return btn.down ? millis() - btn.downAt : 0; }
 
-// Call often. Click and medium hold fire on release; the 3 s hold fires as
+// Call often. Click and medium hold fire on release; the 1.5 s hold fires as
 // soon as it is reached so the screen reacts without waiting for release.
 BtnEvent pollButton() {
   bool d = digitalRead(PIN_BUTTON) == LOW;
@@ -619,7 +619,7 @@ void printHelp() {
     "#   K        next (switch done)    Q  stop the test\n"
     "#   S <f> <b> set feet (1 right, 2 left, 3 both) and filaments (1, 2, 4 bits)\n"
     "#   G        send settings and state\n"
-    "# Button: click = next, hold 1 s = select, hold 3 s = settings.");
+    "# Button: click = next, hold 1 s = select, hold 1 s = select.");
 }
 
 void printStatus() {
@@ -785,7 +785,7 @@ void drawGuidedReview(float target, float d, int sel) {
   oled.display();
 }
 
-// Wait for a click. Hold 3 s in the waiting screen to zero again.
+// Wait for a click. Hold 1.5 s in the waiting screen to zero again.
 void runGuidedCal() {
   bool first = true;                 // the first saved point replaces the old table
   uint32_t nextDraw = 0;
@@ -877,8 +877,8 @@ void runGuidedCal() {
 // Order: filament (1 g, 10 g, 75 g) -> foot (right, then left) -> spots 1..4.
 // Every screen can also be driven from the app (K next, Y/N answer, Q stop).
 
-// Show a message and wait for a click (or K from the app). Hold 3 s or Q = stop.
-bool waitClick(const char *l1, const char *l2, const char *l3, const char *hint = "click:go hold3s:stop") {
+// Show a message and wait for a click (or K from the app). Hold 1.5 s or Q = stop.
+bool waitClick(const char *l1, const char *l2, const char *l3, const char *hint = "click:go hold:stop") {
   swallowButton();
   takeRemote();
   uint32_t nextDraw = 0;
@@ -1011,8 +1011,10 @@ int runSpot(int f, int l, int spot, int n, int total) {
 
 void runTest() {
   if (cal.n == 0 || calDirection() == 0) {
-    showText("CALIBRATE", "first: hold button", "3 s, Calibrate", 2500);
-    return;
+    showText("NOT CALIBRATED", "starting guided", "calibration", 1800);
+    runGuidedCal();
+    swallowButton();
+    if (cal.n == 0 || calDirection() == 0) return;
   }
   uint8_t legs = cfgLegs, fil = cfgFil;
   int total = bits(legs) * bits(fil) * 4, n = 0;
@@ -1209,8 +1211,10 @@ void drawHomeMenu(int sel) {
   }
   oled.setTextColor(SSD1306_WHITE);
   oled.setCursor(2, 54);
-  if (cal.n == 0 || calDirection() == 0) {
+  if (cal.n == 0) {
     oled.print("NOT CALIBRATED");
+  } else if (calDirection() == 0) {
+    char b[28]; snprintf(b, sizeof(b), "CAL ORDER? %d pts", cal.n); oled.print(b);
   } else {
     char b[28], f[12] = "";
     if (cfgFil & 1) strcat(f, "1");
@@ -1277,10 +1281,10 @@ void loop() {
 
   BtnEvent ev = pollButton();
   if (ev == BTN_SHORT) sel = 1 - sel;
-  else if (ev == BTN_MEDIUM) {
+  else if (ev == BTN_MEDIUM || ev == BTN_LONG) {  // hold = select the highlighted item
     if (sel == 0) runTest(); else runMenu();
     swallowButton();
-  } else if (ev == BTN_LONG) { runMenu(); swallowButton(); }
+  }
   if (startReq) { startReq = false; runTest(); swallowButton(); }
 
   uint32_t now = millis();
