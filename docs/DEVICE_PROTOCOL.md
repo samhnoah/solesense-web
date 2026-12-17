@@ -93,3 +93,47 @@ Same text protocol as USB, carried over the Nordic UART service
 Notifications are 20-byte pieces of a newline-terminated line; the app reassembles them (`src/app/ble.ts`).
 Extra command: `P <gf>` records a calibration point, replacing an earlier one at that load. The app's
 calibration page sends `x`, `t`, `P 1`, `P 10`, `P 75`, `w` and waits for the matching `# tare`, `# point` and `# saved` lines.
+
+## The device test (firmware v0.4)
+
+The device runs the whole test; the app follows it and can control it. Order:
+filament (1 g green, 10 g blue, 75 g red) → foot (right, then left) → spots 1 to 4
+(big toe, 1st, 3rd and 5th metatarsal head). Press until the target force is
+reached: the screen flashes, then the device asks "Felt it?". The same flow works from
+the app, so every choice made on one side shows on the other.
+
+**App → device** (newline-terminated, case matters)
+
+| Command | Meaning |
+| --- | --- |
+| `G` | Send `@cfg` and `@state` |
+| `S <feet> <filaments>` | Set options. Feet bits: 1 right, 2 left, 3 both. Filament bits: 1 = 1 g, 2 = 10 g, 4 = 75 g. Saved on the device |
+| `T` | Start the test (only from the home screen) |
+| `Y` / `N` | Answer felt / not felt |
+| `K` | Continue after a filament or foot switch; during a press it skips the spot |
+| `Q` | Stop the test |
+
+**Device → app** (lines starting `@`, `key=value` pairs; `f` 0..2 = 1, 10, 75 gf; `l` 0 right, 1 left; `s` spot 1..4)
+
+| Line | When |
+| --- | --- |
+| `@cfg legs=3 fil=7` | Options changed (on the device or by `S`), and on `G` |
+| `@state home\|settings\|test\|cal` | Which screen the device is on |
+| `@start legs=3 fil=7 of=24` | Test started; `of` = number of spots |
+| `@switch fil=1` / `@switch leg=1` | Waiting for a filament or foot switch; send `K` or click on the device |
+| `@step f=0 l=0 s=1 n=1 of=24` | A spot is now being tested |
+| `@reached f l s gf=1.97` | Target force reached (the screen flashes; the app beeps) |
+| `@ask felt` | Waiting for the answer |
+| `@result f l s v=1 gf=1.97` | `v`: 1 felt, 0 not felt, 2 skipped |
+| `@done felt=18 not=5 skip=1 of=24` | Finished |
+| `@stop` | Stopped early |
+
+The 20 Hz `dmV:…,gf:…` stream and the `#` messages are unchanged. The app (`src/app/device.ts`,
+`src/app/views/run.ts`) saves a finished run as a `TestRecord` (felt at each filament and spot).
+
+## Phone app
+
+`npm run app:sync` builds the app as `dist-app/` and copies it into the Android project (`android/`, Capacitor).
+Inside the phone app Bluetooth goes through `@capacitor-community/bluetooth-le` (`src/app/ble-native.ts`)
+because Android and iPhone web views have no Web Bluetooth. The GitHub workflow `android.yml` builds the APK
+and publishes it as the `android-latest` release.

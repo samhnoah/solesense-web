@@ -7,6 +7,7 @@ import { bleSupported } from '../test/source'
 import { db, save } from './store'
 import { SerialLink, serialSupported } from './serial'
 import { BleLink } from './ble'
+import { NativeBleLink, isNative } from './ble-native'
 import type { Wire, WireHandlers } from './wire'
 import type { Force } from './store'
 
@@ -189,7 +190,7 @@ class Device {
     if (!bleSupported) { this.error = 'unsupported'; this.emit(); return }
     this.connecting = true
     this.emit()
-    const link = new BleLink(this.handlers())
+    const link: BleLink | NativeBleLink = isNative ? new NativeBleLink(this.handlers()) : new BleLink(this.handlers())
     try {
       await link.open()
       this.wire = link

@@ -10,6 +10,10 @@ import { deviceView } from './views/device'
 import { calibrateView } from './views/calibrate'
 import { runView } from './views/run'
 import { go, myAlerts } from './nav'
+import { isNative } from './ble-native'
+
+/** The website: inside the phone app there is no local copy, so link to the published one. */
+const SITE = isNative ? 'https://samhnoah.github.io/solesense-web/' : './index.html'
 
 export type Cleanup = void | (() => void)
 export type View = (el: HTMLElement, params: string[]) => Cleanup
@@ -99,7 +103,7 @@ function renderShell(tab: string): void {
       <div class="side__foot">
         <span class="proto" title="${tx('app.notMedical')}">${tx('app.proto')}</span>
         <div class="side__tools">
-          <a class="icon-btn" href="./index.html" aria-label="${tx('nav.siteLabel')}" title="${tx('nav.siteLabel')}">${ico.globe}</a>
+          <a class="icon-btn" href="${SITE}" aria-label="${tx('nav.siteLabel')}" title="${tx('nav.siteLabel')}">${ico.globe}</a>
           <button class="icon-btn" data-act="lang" aria-label="${tx('nav.langLabel')}" lang="${lang === 'ar' ? 'en' : 'ar'}" style="width:auto;padding:0 12px;border-radius:999px;font-size:14px">${tx('nav.lang')}</button>
           <button class="icon-btn" data-act="theme" aria-label="${tx(theme() === 'dark' ? 'nav.toLight' : 'nav.toDark')}">${theme() === 'dark' ? ico.sun : ico.moon}</button>
         </div>
@@ -155,7 +159,7 @@ function renderStart(): void {
           </form>
         </div>
         <div class="banner">${tx('start.noPasswords')} ${tx('start.sample')}</div>
-        <div class="start__foot"><span>${tx('app.notMedical')}</span><span style="display:flex;gap:18px"><a href="./index.html">${tx('nav.site')}</a><button class="link" data-act="reset">${tx('start.reset')}</button></span></div>
+        <div class="start__foot"><span>${tx('app.notMedical')}</span><span style="display:flex;gap:18px"><a href="${SITE}">${tx('nav.site')}</a><button class="link" data-act="reset">${tx('start.reset')}</button></span></div>
       </div>
     </main>`
   app.querySelectorAll<HTMLFormElement>('form.role').forEach((f) => f.addEventListener('submit', (e) => {

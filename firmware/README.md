@@ -1,4 +1,4 @@
-# SoleSense firmware (bench UI + Bluetooth, v0.3)
+# SoleSense firmware (full test flow + app sync, v0.4)
 
 Based on `mustafamoe/sole-sense` `firmware/solesense_pressure`. Adds an animated
 SoleSense splash, a live pressure screen, test trials, and a settings menu with
@@ -45,3 +45,16 @@ This unit's case hides roughly the top 10 to 14 rows of the OLED. Every screen d
 
 On-device calibration moved into the settings menu (hold 3 s, Calibrate): wait for the load, press onto the balance,
 click to record, "Happy with this?", then the next load. Set `CAL_FIRST_MODE = true` to start in it at power-on.
+
+
+## v0.4: the full test
+
+Power on: logo, then a menu with **Start test** and **Settings**. Click = next, hold 1 s = select, hold 3 s = settings.
+
+- **Start test** runs filament 1 g (green), 10 g (blue), 75 g (red); for each, the right foot then the left, spots 1 to 4.
+  Press until the target force is reached: the screen flashes, then "Felt it?" (click = switch, hold 1 s = choose).
+  Between filaments and feet a screen tells you what to switch; click to continue. Hold 3 s stops the test; hold 1 s while
+  pressing skips the spot.
+- **Settings**: Feet (both / right / left), each filament on or off, Calibrate, Live reading, Zero, Noise test, SD logging, points.
+  The choices are saved and shared with the app both ways.
+- The app can start the test, answer and change options over Bluetooth or USB (`docs/DEVICE_PROTOCOL.md`).

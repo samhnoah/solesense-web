@@ -12,7 +12,9 @@ export const GAUGE_MAX_GF = 15
 
 type Listener = () => void
 
-export const bleSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator
+export const bleSupported = (typeof navigator !== 'undefined' && 'bluetooth' in navigator)
+  // The Capacitor phone app has its own Bluetooth plugin.
+  || (typeof window !== 'undefined' && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.())
 
 export class ForceSource {
   mode: 'sim' | 'ble' = 'sim'

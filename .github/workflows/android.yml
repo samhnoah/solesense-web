@@ -1,0 +1,54 @@
+name: Build Android app
+
+# Builds the SoleSense phone app (Capacitor) as an APK you can install on an
+# Android phone, and publishes it at
+#   https://github.com/<owner>/<repo>/releases/tag/android-latest
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'app.html'
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run app:sync
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoleSense-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish to the android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk SoleSense.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --prerelease --title "SoleSense Android app (latest)" --notes "Debug build of the SoleSense phone app. Download SoleSense.apk on an Android phone and install it (allow installs from this source when asked)."
+          gh release upload android-latest SoleSense.apk --clobber
