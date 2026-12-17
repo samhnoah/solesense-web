@@ -63,3 +63,22 @@ Logo animation, then home. Start test: a screen says which filament to put on, t
 - Optional: beep on the device (piezo on GPIO26, not confirmed present).
 - Optional: put firmware and calibration log in `samhnoah/sole-sense`.
 - Optional: Wokwi (online ESP32 simulator) preview; a new demo pin for the slim head.
+
+## Where the last chat ended (18 Dec)
+Done and merged to `main`:
+- Firmware v0.4.2: full on-device test, settings synced both ways, Bluetooth on/off and Connection screen, long press 1.5 s, hold selects on home, guided calibration offered when uncalibrated, factory calibration table, 1 gf point set to +0.01 mV when at or below tare, calibration sent to the app.
+- Web app: desktop redesign following the landing page, Run test page with requirements checklist and alerts, mandatory patient, instant start, Bluetooth buttons, connection details, calibration backup and restore.
+- Phone app: Android APK builds in GitHub Actions and is published at the `android-latest` release. It checks that phone Bluetooth is on.
+- This file.
+
+Sam's last firmware zip was flashed? Not confirmed. Ask what the home screen's bottom line says after flashing, and what Settings, Show points lists.
+
+Next steps, in order:
+1. Confirm Sam flashed the latest zip and that it compiled (it was only simulated). If there is a compile error, ask for the exact text.
+2. Check calibrated state on the device, web app and phone app.
+3. Run a real test over Bluetooth from the web app, then from the phone app.
+4. Check the 1 g filament does not trigger by itself at rest; if it does, raise the 1 gf value (about 0.05 mV).
+5. Tackle the sensor sensitivity (hardware) if readings stay weak.
+
+## Prompt to start a new chat
+Read docs/PROJECT_CONTEXT.md in my GitHub repo samhnoah/solesense-web (add the repo to the session if needed). That file is the full context for SoleSense: my preferences, the device, the firmware, the web and phone apps, what is verified and what is not. Follow its "Next steps". Keep replies short and speakable, because I talk by voice. Explain every acronym next to the word, and give historical background where it helps.
