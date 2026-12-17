@@ -27,6 +27,9 @@ const MATS: Record<string, MatSpec> = {
   tray: { color: '#848d90', roughness: 0.7 },
   oled: { color: '#0a0c0d', roughness: 0.2, metalness: 0.2 },
   wire: { color: '#2a2a2a', roughness: 0.6 },
+  wire_red: { color: '#c8352b', roughness: 0.55 },
+  wire_yellow: { color: '#e0b11c', roughness: 0.55 },
+  wire_blue: { color: '#2f6fc0', roughness: 0.55 },
   filament: { color: '#ffb547', roughness: 0.4, emissive: '#ff9a1f', emissiveIntensity: 1.4 },
 }
 
@@ -98,7 +101,8 @@ export class Device {
     // CAD millimetres, Z up -> world units of 100 mm, Y up, centred on the device.
     this.model.rotation.x = -Math.PI / 2
     this.model.scale.setScalar(0.01)
-    this.model.position.x = -1.4
+    // CAD x = 120 mm sits at the world origin (the slim-head device is 244 mm long).
+    this.model.position.x = -1.2
     this.pivot.add(this.model)
     this.scene.add(this.pivot)
     for (const g of GROUPS) {
@@ -169,8 +173,10 @@ export class Device {
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nuniform float uDelta;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
-            // Fixed-guided beams: the moving rail translates, each beam takes an S-shape.
-            float s = clamp((position.y + 19.0) / 22.0, 0.0, 1.0);
+            // Spiral diaphragms: the rim (r > 8 mm) is clamped in the barrel, the hub
+            // (r < 3.6 mm) moves with the carriage; the arms blend between the two.
+            float r = length(position.yz);
+            float s = clamp((8.0 - r) / 4.4, 0.0, 1.0);
             transformed.x -= uDelta * (3.0 * s * s - 2.0 * s * s * s);`)
       }
     }
@@ -197,15 +203,15 @@ export class Device {
     this.fieldGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex('rgba(200,240,255,1)', 'rgba(90,169,255,.45)'), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0,
     }))
-    this.fieldGlow.position.set(174, 7, 0)
-    this.fieldGlow.scale.setScalar(16)
+    this.fieldGlow.position.set(153, 0, 0)
+    this.fieldGlow.scale.setScalar(11)
     this.groups.magnet.add(this.fieldGlow)
 
     // Warm point at the filament tip.
     this.tipGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex('rgba(255,236,200,1)', 'rgba(255,170,60,.5)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9,
     }))
-    this.tipGlow.position.set(283.6, 0, 0)
+    this.tipGlow.position.set(243.7, 0, 0)
     this.tipGlow.scale.setScalar(14)
     this.groups.filament.add(this.tipGlow)
 
@@ -235,7 +241,7 @@ export class Device {
         }`,
     })
     this.skin = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), skinMat)
-    this.skin.position.set(284.2, 0, 0)
+    this.skin.position.set(244.3, 0, 0)
     this.skin.rotation.y = Math.PI / 2
     this.model.add(this.skin)
 
@@ -252,8 +258,9 @@ export class Device {
     this.drawOled(0)
   }
 
+  /** The handle's screen, laid out like the bench firmware's: head, value, raw line. */
   private drawOled(gf: number): void {
-    const label = gf.toFixed(1)
+    const label = gf < 10 ? gf.toFixed(1) : gf.toFixed(0)
     if (label === this.oledShown) return
     this.oledShown = label
     const g = this.oledCtx
@@ -261,18 +268,18 @@ export class Device {
     g.fillRect(0, 0, 256, 128)
     g.fillStyle = '#a8fff2'
     g.font = '500 15px ui-monospace, Menlo, monospace'
-    g.fillText('SOLESENSE', 14, 24)
+    g.fillText('PRESSURE', 10, 20)
     g.textAlign = 'right'
-    g.fillText(gf > 0.05 ? 'PRESS' : 'READY', 242, 24)
+    g.fillText(gf > 0.05 ? 'PRESS' : 'READY', 246, 20)
     g.font = '600 58px ui-monospace, Menlo, monospace'
-    g.fillText(label, 196, 88)
+    g.fillText(label, 206, 86)
     g.font = '500 20px ui-monospace, Menlo, monospace'
-    g.fillText('gf', 242, 88)
+    g.fillText('gf', 246, 86)
     g.textAlign = 'left'
     g.strokeStyle = '#a8fff2'
     g.lineWidth = 2
-    g.strokeRect(14, 102, 228, 12)
-    g.fillRect(16, 104, Math.min(224, (224 * gf) / 75), 8)
+    g.strokeRect(10, 102, 236, 12)
+    g.fillRect(12, 104, Math.min(232, (232 * gf) / 75), 8)
     this.oledTex.needsUpdate = true
   }
 
@@ -329,16 +336,24 @@ export class Device {
     // Explode offsets (CAD mm).
     const travel = this.travel * TRAVEL_EXAGGERATION
     for (const g of GROUPS) this.groups[g].position.set(0, 0, 0)
-    for (const g of HEAD_SIDE) this.groups[g].position.x += 28 * p.headOut
+    // Taking the head off: pull it 28 mm out of the nose and turn it back 35° to the entry angle.
+    // The plug carrier in the nose turns with it.
+    for (const g of GROUPS) this.groups[g].rotation.set(0, 0, 0)
+    for (const g of HEAD_SIDE) {
+      this.groups[g].position.x += 28 * p.headOut
+      this.groups[g].rotation.x = -0.6109 * Math.min(1, p.headOut * 1.6)
+    }
+    this.groups.collar.rotation.x = -0.6109 * Math.min(1, p.headOut * 1.6)
     for (const g of TRAVELLING) {
       this.groups[g].position.z += 36 * p.carriage
       this.groups[g].position.x -= travel
     }
-    this.groups.lid.position.z += 46 * p.lid
-    this.groups.lid_screws.position.z -= 34 * p.lid
+    this.groups.lid.position.z += 26 * p.lid
+    this.groups.lid_screws.position.z -= 22 * p.lid
     this.groups.handle_upper.position.z += 50 * p.upper
     const vib = this.groups.vibration
-    vib.visible = p.vib > 0.01
+    // The vibration head is a future plan and is not in the model.
+    vib.visible = false
     vib.position.set(64, -104 - 70 * (1 - p.vib), -12)
     this.cassetteUniform.value = travel
 
@@ -362,7 +377,7 @@ export class Device {
 
     const fieldStrength = 0.35 + 0.65 * Math.min(1, this.travel / 2)
     ;(this.fieldGlow.material as THREE.SpriteMaterial).opacity = p.field * fieldStrength * (0.8 + 0.2 * pulse)
-    this.fieldGlow.position.x = 174 + travel * 0.5
+    this.fieldGlow.position.x = 153 + travel * 0.5
     ;(this.tipGlow.material as THREE.SpriteMaterial).opacity = 0.35 + 0.55 * idle
     this.skin.material.uniforms.uTime.value = t
     this.skin.material.uniforms.uOpacity.value = idle

@@ -22,8 +22,12 @@ from pathlib import Path
 import numpy as np
 
 # part file stem -> (group, material). Anything not listed is left out:
-# alternative cassettes 58/59, the bench cartridge, the assembly bridge, test
-# coupons, the earlier spring-contact concept and the temporary service pin.
+# the vibration head (74-77, a future plan), the alternative diaphragm pairs
+# 72/73, the bench calibration tip 71 and the fit coupons 52-54.
+#
+# Group names are what moves together on the page. For the slim head:
+# "collar" is the twist-lock joint (plug carrier and plug), "head" the lower
+# barrel half, "lid" the upper half, "cassette" the two spiral diaphragms.
 PARTS = {
     # Handle shell and the parts that ride on its upper half
     "01_Handle_Lower": ("handle_lower", "shell"),
@@ -32,6 +36,14 @@ PARTS = {
     "12_Button_Cap": ("handle_upper", "teal"),
     "REF_OLED_096in_SSD1306": ("handle_upper", "oled"),
     "REF_Power_Slide_Switch": ("handle_upper", "black"),
+    "REF_Heel_Insert_M3_1": ("handle_lower", "brass"),
+    "REF_Heel_Insert_M3_2": ("handle_lower", "brass"),
+    "REF_Heel_Screw_M3x16_1": ("handle_lower", "steel"),
+    "REF_Heel_Screw_M3x16_2": ("handle_lower", "steel"),
+    "REF_Nose_Insert_M3_1": ("handle_lower", "brass"),
+    "REF_Nose_Insert_M3_2": ("handle_lower", "brass"),
+    "REF_Nose_Screw_M3x16_1": ("handle_lower", "steel"),
+    "REF_Nose_Screw_M3x16_2": ("handle_lower", "steel"),
     # Electronics inside the handle
     "03_Controller_Tray": ("internals", "tray"),
     "04_Charger_Tray": ("internals", "tray"),
@@ -45,68 +57,47 @@ PARTS = {
     "REF_TPS61088_Boost_40x22": ("internals", "pcb_blue"),
     "REF_MicroSD_Mini_SPI": ("internals", "pcb"),
     "REF_Button_6x6x5": ("internals", "black"),
-    "REF_Head_Harness_Dupont_1x4": ("internals", "wire"),
-    # Twist-lock collar
-    "32_Collar_Safety_Slider": ("collar", "teal"),
-    "33_Captive_Collar_Right": ("collar", "teal"),
-    "40_Captive_Collar_Left": ("collar", "teal"),
-    # Pressure head housing
-    "41_R04_Joint_Adaptor": ("head", "shell"),
-    "42_Magnetic_Chassis": ("head", "shell"),
-    "REF_Adaptor_Nut_1_1": ("head", "brass"),
-    "REF_Adaptor_Nut_1_2": ("head", "brass"),
-    "REF_Adaptor_Nut_2_1": ("head", "brass"),
-    "REF_Adaptor_Nut_2_2": ("head", "brass"),
-    "REF_Adaptor_Screw_1_1": ("head", "steel"),
-    "REF_Adaptor_Screw_1_2": ("head", "steel"),
-    "REF_Adaptor_Screw_2_1": ("head", "steel"),
-    "REF_Adaptor_Screw_2_2": ("head", "steel"),
-    # Removable cover
-    "43_Removable_Lid": ("lid", "shell"),
-    "56_Teal_Spine_Inlay": ("lid", "teal"),
-    "REF_Lid_Nut_1_1": ("lid", "brass"),
-    "REF_Lid_Nut_1_2": ("lid", "brass"),
-    "REF_Lid_Nut_2_1": ("lid", "brass"),
-    "REF_Lid_Nut_2_2": ("lid", "brass"),
-    "REF_Lid_Screw_1_1": ("lid_screws", "steel"),
-    "REF_Lid_Screw_1_2": ("lid_screws", "steel"),
-    "REF_Lid_Screw_2_1": ("lid_screws", "steel"),
-    "REF_Lid_Screw_2_2": ("lid_screws", "steel"),
-    # The printed spring and the screws that hold its fixed rail
-    "57_Printed_Flexure_080": ("cassette", "cassette"),
-    "REF_Flexure_Fixed_Nut_1": ("cassette_fixed", "brass"),
-    "REF_Flexure_Fixed_Nut_2": ("cassette_fixed", "brass"),
-    "REF_Flexure_Fixed_Screw_1": ("cassette_fixed", "steel"),
-    "REF_Flexure_Fixed_Screw_2": ("cassette_fixed", "steel"),
+    "REF_Handle_Wire_1_3V3": ("internals", "wire_red"),
+    "REF_Handle_Wire_2_GND": ("internals", "wire"),
+    "REF_Handle_Wire_3_SIG": ("internals", "wire_yellow"),
+    "REF_Handle_Wire_4_DRV": ("internals", "wire_blue"),
+    # Twist-lock joint: the plug disc that turns with the head
+    "60_Plug_Carrier": ("collar", "teal"),
+    "REF_Female_Dupont_1x4": ("collar", "black"),
+    # Pressure head: lower barrel half, plug holder, Hall puck and male pins
+    "62_Pressure_Shell_Lower": ("head", "shell"),
+    "64_Hall_Puck": ("head", "teal_dark"),
+    "63_Pressure_Plug_Holder": ("head", "teal_dark"),
+    "REF_PH_Male_Header_1x4": ("head", "black"),
+    "REF_PH_Pin_1_3V3": ("head", "brass"),
+    "REF_PH_Pin_2_GND": ("head", "brass"),
+    "REF_PH_Pin_3_SIG": ("head", "brass"),
+    "REF_PH_Pin_4_DRV": ("head", "brass"),
+    # Upper barrel half and the screws that close the barrel
+    "61_Pressure_Shell_Upper": ("lid", "shell"),
+    "REF_PH_Shell_Screw_1_M2x8": ("lid_screws", "steel"),
+    "REF_PH_Shell_Screw_2_M2x8": ("lid_screws", "steel"),
+    "REF_PH_Shell_Screw_3_M2x12": ("lid_screws", "steel"),
+    "REF_PH_Shell_Screw_4_M2x12": ("lid_screws", "steel"),
+    "REF_PH_Shell_Screw_5_M2x8": ("lid_screws", "steel"),
+    "REF_PH_Shell_Screw_6_M2x8": ("lid_screws", "steel"),
+    # The two printed spiral springs (1.0 mm arms, the starting pair)
+    "66_Spiral_Diaphragm_A": ("cassette", "cassette"),
+    "67_Spiral_Diaphragm_B": ("cassette", "cassette"),
     # Everything that travels when the tip is pressed
-    "44_Moving_Carriage": ("moving", "blue"),
-    "46_Magnet_Retainer": ("moving", "blue"),
-    "48_Locking_Filament_Cartridge": ("moving", "blue"),
-    "51_Cartridge_Lock_Knob": ("moving", "teal"),
-    "REF_Cartridge_Lock_M2x12": ("moving", "steel"),
+    "65_Magnet_Cap": ("moving", "blue"),
+    "68_Carriage_Spacer": ("moving", "blue"),
+    "69_Carriage_Front": ("moving", "blue"),
+    "70_Filament_Cartridge": ("moving", "teal"),
+    "REF_Brass_Screw_M2x30": ("moving", "brass"),
+    "REF_Brass_Nut_M2": ("moving", "brass"),
     "REF_Magnet_Stack": ("magnet", "magnet"),
-    "REF_Magnet_Nut_1": ("moving", "brass"),
-    "REF_Magnet_Nut_2": ("moving", "brass"),
-    "REF_Magnet_Screw_1": ("moving", "steel"),
-    "REF_Magnet_Screw_2": ("moving", "steel"),
-    "REF_Flexure_Moving_Nut_1": ("moving", "brass"),
-    "REF_Flexure_Moving_Nut_2": ("moving", "brass"),
-    "REF_Flexure_Moving_Screw_1": ("moving", "steel"),
-    "REF_Flexure_Moving_Screw_2": ("moving", "steel"),
-    "REF_Nylon_Unrated": ("filament", "filament"),
+    "REF_Nylon_Filament": ("filament", "filament"),
     # Stationary Hall sensor
-    "47_Adjustable_Hall_Mount": ("sensor", "teal_dark"),
     "REF_49E_Hall_TO92S": ("sensor", "black"),
     "REF_Hall_Lead_1": ("sensor", "copper"),
     "REF_Hall_Lead_2": ("sensor", "copper"),
     "REF_Hall_Lead_3": ("sensor", "copper"),
-    "REF_Sensor_Adjust_Screw_1": ("sensor", "steel"),
-    "REF_Sensor_Adjust_Screw_2": ("sensor", "steel"),
-    # The second head
-    "10_Vibration_Head_Body": ("vibration", "shell"),
-    "11_Vibration_Dome_Cap": ("vibration", "teal"),
-    "REF_CoinMotor_10x2_Fafeicy": ("vibration", "steel"),
-    "REF_Vibration_Driver_Reserve_6x20x10": ("vibration", "pcb"),
 }
 
 

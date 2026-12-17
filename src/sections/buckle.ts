@@ -1,6 +1,6 @@
-// Side view of the SoleSense pressure head pressing the sole, scrubbed by scroll.
-// The filament stays straight: the hand's push compresses the printed spring
-// inside the head, the magnet on the carriage moves toward the Hall sensor, and
+// Side view of the slim SoleSense pressure head pressing the sole, scrubbed by
+// scroll. The filament stays straight: the hand's push flexes the two printed
+// spiral springs in the barrel, the magnet on the carriage moves toward the Hall sensor, and
 // the reading climbs until the device says 10 g is reached. The device screen
 // beside the figure shows what the person holding it sees.
 //
@@ -10,7 +10,7 @@ const TARGET = 10
 const TOL = 1.5
 const STEPS = [
   'The straight filament touches the skin. The screen reads zero.',
-  'The hand pushes on. The filament stays straight; the spring inside the head gives, and the screen counts up.',
+  'The hand pushes on. The filament stays straight; the springs inside the head give, and the screen counts up.',
   '10 g reached. The screen and a beep tell the hand to hold still.',
   'Held for one second, the press is recorded with its exact force. A plain filament would have bent and said nothing more.',
 ]
@@ -111,8 +111,8 @@ export function mountBuckle(canvas: HTMLCanvasElement, gfEl: HTMLElement, noteEl
     }
 
     // housing: body and nose, moving down with the hand
-    const bodyW = 132 * u
-    const noseW = 64 * u
+    const bodyW = 104 * u
+    const noseW = 52 * u
     const bodyBottom = noseY - noseH
     c.fillStyle = 'rgba(230,236,233,.94)'
     c.beginPath()
@@ -125,9 +125,7 @@ export function mountBuckle(canvas: HTMLCanvasElement, gfEl: HTMLElement, noteEl
     c.lineTo(sx - noseW / 2 + 10 * u, noseY)
     c.closePath()
     c.fill()
-    c.fillStyle = '#12a493'
-    c.fillRect(sx - bodyW / 2, bodyBottom - 18 * u, bodyW, 8 * u)
-
+    
     // cutaway window
     const winX = sx - bodyW / 2 + 16 * u
     const winW = bodyW - 32 * u
@@ -142,45 +140,46 @@ export function mountBuckle(canvas: HTMLCanvasElement, gfEl: HTMLElement, noteEl
     const hallY = winTop + 26 * u
     c.fillStyle = '#1b2423'
     c.fillRect(sx - 18 * u, hallY - 10 * u, 36 * u, 12 * u)
-    c.fillStyle = 'rgba(182,198,194,.9)'
-    c.font = `${10 * u}px ui-monospace, Menlo, monospace`
-    c.fillText('HALL', sx + 24 * u, hallY)
 
     // carriage with magnet, moving up into the head as the spring compresses
     const carTop = winBottom - 96 * u - d
     const carBottom = winBottom - 34 * u - d
     c.fillStyle = '#5aa9ff'
-    c.beginPath(); c.roundRect(sx - 24 * u, carTop, 48 * u, carBottom - carTop, 6 * u); c.fill()
+    c.beginPath(); c.roundRect(sx - 13 * u, carTop, 26 * u, carBottom - carTop, 5 * u); c.fill()
     c.fillStyle = '#c9cecd'
-    c.fillRect(sx - 12 * u, carTop - 14 * u, 24 * u, 14 * u)
-    c.fillStyle = 'rgba(182,198,194,.9)'
-    c.fillText('MAGNET', sx + 24 * u, carTop - 3 * u)
+    c.fillRect(sx - 9 * u, carTop - 14 * u, 18 * u, 14 * u)
     // the gap the sensor reads
     const gapTop = hallY + 2 * u
     const gapBot = carTop - 14 * u
     c.strokeStyle = inBand ? TEAL : AMBER
     c.lineWidth = 1.2 * u
     c.setLineDash([3 * u, 3 * u])
-    c.beginPath(); c.moveTo(sx - 30 * u, gapTop); c.lineTo(sx - 30 * u, gapBot); c.stroke()
+    c.beginPath(); c.moveTo(sx - 20 * u, gapTop); c.lineTo(sx - 20 * u, gapBot); c.stroke()
     c.setLineDash([])
 
-    // the printed spring: two thin beams that bow as the carriage rises
+    // the two printed spiral springs, seen edge-on: each rim is clamped in the
+    // barrel, each hub moves with the carriage, so the arms dish as it rises
     c.strokeStyle = TEAL
     c.lineWidth = 3 * u
-    for (const side of [-1, 1]) {
-      const ax = sx + side * (winW / 2 - 6 * u)
-      const ay = winBottom - 60 * u
-      const bx = sx + side * 24 * u
-      const by = carBottom - 18 * u
+    for (const hubY of [carTop + 14 * u, carBottom - 10 * u]) {
+      const restY = hubY + d
       c.beginPath()
-      c.moveTo(ax, ay)
-      c.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + 10 * u - d * 0.3, bx, by)
+      c.moveTo(winX + 2 * u, restY)
+      c.bezierCurveTo(sx - winW * 0.3, restY, sx - 22 * u, hubY, sx - 13 * u, hubY)
+      c.moveTo(winX + winW - 2 * u, restY)
+      c.bezierCurveTo(sx + winW * 0.3, restY, sx + 22 * u, hubY, sx + 13 * u, hubY)
       c.stroke()
+      c.fillStyle = TEAL
+      c.fillRect(winX, restY - 3 * u, 6 * u, 6 * u)
+      c.fillRect(winX + winW - 6 * u, restY - 3 * u, 6 * u, 6 * u)
     }
     c.restore()
     c.fillStyle = 'rgba(182,198,194,.9)'
     c.font = `${11 * u}px ui-monospace, Menlo, monospace`
-    c.fillText('SPRING', sx + bodyW / 2 + 12 * u, winBottom - 56 * u)
+    const lx = sx + bodyW / 2 + 12 * u
+    c.fillText('HALL SENSOR', lx, hallY)
+    c.fillText('MAGNET', lx, carTop - 4 * u)
+    c.fillText('SPIRAL SPRINGS', lx, carBottom - 10 * u)
 
     // straight filament: carriage to tip, through the nose
     const filTop = carBottom

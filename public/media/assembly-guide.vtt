@@ -1,214 +1,281 @@
 WEBVTT
 
-00:00.700 --> 00:07.444
-This guide builds the complete SoleSense: the handle and its electronics, the pressure head, and the vibration head.
+1
+00:00:00.700 --> 00:00:07.560
+This guide builds the complete SoleSense: the handle and its electronics, the slim pressure head, and the vibration head.
 
-00:07.664 --> 00:11.940
-Match parts by shape and number; colours are only for identification.
+2
+00:00:07.780 --> 00:00:13.082
+A head pushes into the handle and twists to lock, and a plug inside the joint connects as it turns.
 
-00:12.160 --> 00:13.646
+3
+00:00:13.302 --> 00:00:15.438
+Colours are only for identification.
+
+4
+00:00:15.658 --> 00:00:16.970
 Pause after each step.
 
-00:16.700 --> 00:17.912
+5
+00:00:20.700 --> 00:00:21.738
 Lay out the prints.
 
-00:18.132 --> 00:23.125
-The two handle halves are zero one and zero two; the trays and shelf carry the boards.
+6
+00:00:21.958 --> 00:00:28.448
+The handle halves are zero one and zero two, and the small disc, sixty, carries the handle half of the plug.
 
-00:23.345 --> 00:26.329
-The thin rectangular spring is cassette fifty seven.
+7
+00:00:28.668 --> 00:00:34.323
+The pressure head is parts sixty one to seventy, and the vibration head is seventy four to seventy seven.
 
-00:26.549 --> 00:28.845
-Inspect its beams for cracks or bowing.
+8
+00:00:34.543 --> 00:00:38.198
+Check both spiral diaphragms for cracks or gaps in their thin arms.
 
-00:29.065 --> 00:31.531
-Bridge fifty five is a temporary tool.
-
-00:34.700 --> 00:37.514
+9
+00:00:41.700 --> 00:00:44.340
 Most screws come from your M two to M five kit.
 
-00:37.734 --> 00:48.303
-You still need four M three by thirty five cover screws, two M two by twenty five collar bolts and six M three heat-set inserts, plus an eighteen six fifty cell and two switches.
+10
+00:00:44.560 --> 00:00:54.223
+You still need six M three heat-set inserts, a brass M two by thirty screw with a brass nut, an eighteen six fifty cell, two switches and a four way Dupont jumper.
 
-00:48.523 --> 00:50.617
-Measure one magnet before printing.
+11
+00:00:54.443 --> 00:00:58.795
+Check that your magnets drop into the coupon's magnet pocket before printing more.
 
-00:54.700 --> 00:56.776
+12
+00:01:02.700 --> 00:01:04.602
 Check the modules against this list.
 
-00:56.996 --> 00:58.492
+13
+00:01:04.822 --> 00:01:06.143
 Each has a printed seat.
 
-00:58.712 --> 01:03.449
-The magnets and micro SD board were sized from a photo, so measure them first.
+14
+00:01:06.363 --> 00:01:15.977
+The magnets and micro SD board were sized from a photo, so measure them first, and check how far the ESP thirty two's USB C socket sticks out past its board.
 
-01:03.669 --> 01:07.121
-Leave the header pins off the ESP thirty two and the display.
+15
+00:01:16.197 --> 00:01:21.443
+The ESP thirty two keeps its soldered header pins; they pass down through slots in its tray.
 
-01:10.700 --> 01:12.688
+16
+00:01:21.663 --> 00:01:23.595
+Leave the header pins off the display.
+
+17
+00:01:26.700 --> 00:01:28.513
 Wire everything on the bench first.
 
-01:12.908 --> 01:18.613
+18
+00:01:28.733 --> 00:01:34.264
 Bridge the boost module's five volt jumper and measure its output before connecting the ESP thirty two.
 
-01:18.833 --> 01:24.430
-Follow the pin map for the display, card, button and head harness, then power up once.
+19
+00:01:34.484 --> 00:01:40.651
+Follow the pin map for the display, card, button and the four head plug wires, then power up once.
 
-01:34.700 --> 01:38.063
-Heat-set six M three inserts into the lower handle bosses.
+20
+00:01:50.700 --> 00:01:56.826
+Heat-set four M three inserts into the lower handle, in the middle and the nose, and two into the heel of the upper handle.
 
-01:38.283 --> 01:41.694
-Press each one straight and flush, and let the handle cool.
+21
+00:01:57.046 --> 00:02:00.341
+Press each one straight and flush, and let both halves cool.
 
-01:49.700 --> 01:57.749
-Solder the cell tabs to the charger, strap the charger to tray zero four, and seat it in the side pod with its USB C port at the opening.
+22
+00:02:05.700 --> 00:02:14.306
+Solder the cell tabs to the charger, strap the charger to tray zero four, and seat it in the side pod with its USB C port just behind the side slot.
 
-01:57.969 --> 02:00.010
+23
+00:02:14.526 --> 00:02:16.394
 Then lay the cell in its two saddles.
 
-02:08.700 --> 02:14.995
+24
+00:02:24.700 --> 00:02:30.820
 Strap the micro SD module to tray zero five, card slot forward, and set it on its supports.
 
-02:15.215 --> 02:22.601
+25
+00:02:31.040 --> 00:02:38.252
 Strap the boost module to shelf twenty, input end toward the heel, and screw the shelf to the four columns with M two by eight screws.
 
-02:29.700 --> 02:36.566
-Lay the ESP thirty two on tray zero three with its USB C end against the two heel stops, and strap it down.
+26
+00:02:45.700 --> 00:02:55.596
+Lower the ESP thirty two onto tray zero three so its header pins drop through the two long slots, with its USB C end against the two heel stops, and strap it down.
 
-02:36.786 --> 02:38.518
+27
+00:02:55.816 --> 00:02:57.374
 Set the tray above the battery.
 
-02:38.738 --> 02:41.231
-Its port lines up with the opening in the heel.
+28
+00:02:57.594 --> 00:03:02.061
+Its port now sits just behind the heel wall, ready for the slot in the upper half.
 
-02:47.700 --> 02:49.302
+29
+00:03:05.700 --> 00:03:07.128
 Turn the upper handle over.
 
-02:49.522 --> 02:56.376
+30
+00:03:07.348 --> 00:03:14.028
 Lay the display face down in its pod, pins toward the slot, and fit retainer thirty with two M two by eight screws.
 
-02:56.596 --> 03:00.188
+31
+00:03:14.248 --> 00:03:17.665
 Drop in the button cap and glue the slide switch under the heel slot.
 
-03:08.700 --> 03:12.811
+32
+00:03:26.700 --> 00:03:30.637
 Fit the tactile switch on button platform twenty nine and screw it down.
 
-03:13.031 --> 03:18.553
-Run the four head wires forward through wire clamp fourteen and fix it with two M two by eight screws.
+33
+00:03:30.857 --> 00:03:38.736
+Glue the female end of the four way jumper into plug carrier sixty, with wire one at the bottom and a small capacitor across wires one and two.
 
-03:18.773 --> 03:22.934
-Leave about sixty millimetres of slack, ending in the four way connector.
+34
+00:03:38.956 --> 00:03:44.861
+Run the wires back through clamp fourteen, leaving about twenty millimetres of slack so the carrier can turn.
 
-03:27.700 --> 03:32.174
-Lower the upper handle into place, making sure no wire is caught at the seam.
+35
+00:03:48.700 --> 00:03:52.977
+Lay the plug carrier's disc in the lower nose groove, with its tab in the pocket.
 
-03:32.394 --> 03:37.132
-Fit six M three by sixteen screws into the inserts, and tighten them evenly.
+36
+00:03:53.197 --> 00:03:57.508
+Lower the upper handle straight down, making sure no wire is caught at the seam.
 
-03:44.700 --> 03:50.387
-Close the two collar halves around the handle shoulders and bolt them with two M two by twenty five screws.
+37
+00:03:57.728 --> 00:04:03.430
+Fit four M three by sixteen screws from above, and two from below at the heel, and tighten them evenly.
 
-03:50.607 --> 03:56.239
-Fit the safety slider with one M two by eight screw and a washer, snug enough that it still slides.
+38
+00:04:03.650 --> 00:04:05.543
+The carrier should still turn freely.
 
-04:03.700 --> 04:05.291
-Turn the head chassis over.
+39
+00:04:08.700 --> 00:04:11.628
+Start the pressure head with magnet cap sixty five.
 
-04:05.511 --> 04:11.189
-Fit four M three adaptor nuts, two M three sensor nuts, and two M two cassette nuts.
+40
+00:04:11.848 --> 00:04:18.110
+Let the two disc magnets snap together, glue the stack into the rear pocket flush with the face, and let it cure.
 
-04:11.409 --> 04:14.770
-Join adaptor forty one with four M three by eight screws.
+41
+00:04:18.330 --> 00:04:21.625
+Then press the brass M two nut into the hex pocket on the front.
 
-04:23.700 --> 04:26.465
-Work on carriage forty four outside the housing.
+42
+00:04:27.700 --> 00:04:31.242
+Thread the brass screw in from the tip end of carriage front sixty nine.
 
-04:26.685 --> 04:28.243
-Fit four M two nuts.
+43
+00:04:31.462 --> 00:04:37.653
+Slide on diaphragm sixty seven, spacer sixty eight, diaphragm sixty six and the magnet cap.
 
-04:28.463 --> 04:33.064
-Glue a stack of two disc magnets into the nose of holder forty six and let it cure.
+44
+00:04:37.873 --> 00:04:41.995
+Tighten until snug only, holding the rims so the thin arms are not twisted.
 
-04:33.284 --> 04:37.288
-Then push the holder into the carriage and fit two M two by twelve screws.
+45
+00:04:48.700 --> 00:04:54.340
+Push the male header into plug holder sixty three, long pins pointing back, pin one at the bottom.
 
-04:46.700 --> 04:50.680
-Place the wide moving rail against the bottoms of the two carriage posts.
+46
+00:04:54.560 --> 00:04:58.810
+Pass the forty nine E's leads through puck sixty four, flat face forward.
 
-04:50.900 --> 04:53.969
-Drive two M two by eight screws upward from underneath.
+47
+00:04:59.030 --> 00:05:03.142
+Solder V C C, ground and output to pins one, two and three.
 
-04:54.189 --> 04:58.047
-Do this outside the housing, because the floor blocks access later.
+48
+00:05:03.362 --> 00:05:04.729
+Pin four stays empty.
 
-05:07.700 --> 05:10.337
-Fit the small cartridge lock and leave it loose.
+49
+00:05:10.700 --> 00:05:14.337
+Set the plug holder and the puck into lower shell sixty two together.
 
-05:10.557 --> 05:16.047
-Then lower the carriage and cassette into the chassis, holding the solid parts, never the beams.
+50
+00:05:14.557 --> 00:05:20.157
+Lay the carriage stack in front, with both diaphragm rims in their grooves and the key on the collar pointing up.
 
-05:16.267 --> 05:18.531
-The narrow rail rests on its two pads.
+51
+00:05:20.377 --> 00:05:23.895
+The magnet now faces the sensor, five millimetres away.
 
-05:26.700 --> 05:32.599
-Fit three M three nuts in bridge fifty five and secure it with two M three by thirty five screws from below.
+52
+00:05:32.700 --> 00:05:34.397
+Fit upper shell sixty one.
 
-05:32.819 --> 05:35.080
-Add the M three by twenty service pin.
+53
+00:05:34.617 --> 00:05:40.157
+Screw the halves together from below: M two by eight at the rear and front, M two by twelve in the middle.
 
-05:35.300 --> 05:37.688
-It should slide into the shoulder bore easily.
+54
+00:05:40.377 --> 00:05:41.373
+Press the blue tip.
 
-05:45.700 --> 05:49.512
-Drive the last two M two by eight screws downward through the narrow rail.
+55
+00:05:41.593 --> 00:05:44.132
+It should move about two millimetres and spring back.
 
-05:49.732 --> 05:51.880
-Tighten evenly with the cassette flat.
+56
+00:05:51.700 --> 00:05:55.361
+Glue the filament into cartridge seventy with thirty eight millimetres free.
 
-05:52.100 --> 05:55.462
-Remove the service pin and check that the carriage returns freely.
+57
+00:05:55.581 --> 00:05:59.966
+Hold the blue tip, push the cartridge in, and twist it thirty degrees to lock.
 
-06:03.700 --> 06:06.396
-Solder the sensor leads and capacitor first.
+58
+00:06:00.186 --> 00:06:02.620
+Holding the tip keeps the twist off the springs.
 
-06:06.616 --> 06:09.893
-Seat the forty nine E with its flat face toward the magnet.
+59
+00:06:09.700 --> 00:06:17.178
+For the vibration head, push the second header into plug holder seventy six, pin one at the bottom, and wire it to the driver board.
 
-06:10.113 --> 06:17.940
-Fix mount forty seven with two M three by eight screws, centred in the slots, and run the wires out the rear opening to the head connector.
+60
+00:06:17.398 --> 00:06:19.804
+Stick the motor inside dome seventy seven.
 
-06:25.700 --> 06:27.658
-Remove the service pin and the bridge.
+61
+00:06:20.024 --> 00:06:23.557
+Lay the holder, the board and the dome into lower shell seventy five.
 
-06:27.878 --> 06:35.101
-Fit five M three nuts into cover forty three, lower it, and fasten all four M three by thirty five screws from underneath.
+62
+00:06:30.700 --> 00:06:37.551
+Fit upper shell seventy four and screw the halves together from below: M two by eight at the rear, M two by twelve at the front.
 
-06:45.700 --> 06:48.547
-Stick the motor into the pocket in dome cap eleven.
+63
+00:06:37.771 --> 00:06:42.184
+The rear of this head matches the pressure head, so it fits the handle the same way.
 
-06:48.767 --> 06:52.089
-Fix the driver board inside body ten with its connector.
+64
+00:06:48.700 --> 00:06:54.161
+Looking at the tip, hold the head with its seam turned thirty five degrees clockwise from the handle's seam.
 
-06:52.309 --> 06:55.268
-Then close the cap with three M three by eight screws.
+65
+00:06:54.381 --> 00:06:59.348
+Push it straight in, then twist it thirty five degrees counter-clockwise until it stops.
 
-07:07.700 --> 07:10.055
-Pull the slider back and unlock the collar.
+66
+00:06:59.568 --> 00:07:01.728
+The seams line up and the plug is connected.
 
-07:10.275 --> 07:13.280
-Plug in the head connector and tuck the slack into the joint.
+67
+00:07:01.948 --> 00:07:04.514
+To remove it, twist back and pull straight out.
 
-07:13.500 --> 07:18.258
-Push the head on, turn the collar thirty degrees, and push the slider forward.
+68
+00:07:10.700 --> 00:07:13.441
+Fit bench tip seventy one in place of the cartridge.
 
-07:27.700 --> 07:32.891
-Fit bench cartridge forty nine, turn it thirty degrees, and gently tighten the lock.
+69
+00:07:13.661 --> 00:07:21.529
+Charge, switch on, and check that the Hall reading sits between about one point two and two point two volts and moves smoothly when you press the tip.
 
-07:33.111 --> 07:34.814
-Remove the whole service pin.
-
-07:35.034 --> 07:38.942
-Charge, switch on, and check that the Hall reading moves smoothly.
-
-07:39.162 --> 07:41.541
+70
+00:07:21.749 --> 00:07:23.954
 Then calibrate against a checked balance.

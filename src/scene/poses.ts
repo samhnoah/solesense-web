@@ -1,7 +1,8 @@
 // Camera and explode keyframes for the 3D device. World units: 1 = 100 mm.
 // With no pivot rotation, CAD (x, y, z) mm sits at world
-// ((x - 140) / 100, z / 100, -y / 100): the device lies along +X with its
-// tip at x ≈ 1.43, its top facing +Y and its right side facing the camera.
+// ((x - 120) / 100, z / 100, -y / 100): the device lies along +X with its
+// tip at x ≈ 1.24, its top facing +Y and its right side facing the camera.
+// The slim pressure head runs from CAD x 133 to 205 (world 0.13 to 0.85).
 
 export type GroupKey =
   | 'handle_lower' | 'handle_upper' | 'internals' | 'collar' | 'head' | 'lid' | 'lid_screws'
@@ -71,35 +72,34 @@ export const HERO_OUT_M = pose({
 
 /** Steps of the pinned "Inside" chapter, in order. The last one is the press lab. */
 export const STEPS: Pose[] = [
-  // 0 · One handle, two heads
+  // 0 · Push in, twist: the head pulled out of the nose and turned to its entry angle
   pose({
-    frame: { c: [0.16, 0.02, 0.48], r: 1.5, dir: [0.22, 0.62, 1] },
-    rot: [0, -0.12, 0], headOut: 1, vib: 1,
-    focus: { vibration: 0.25, collar: 0.4 },
+    frame: { c: [0.32, 0.02, 0.02], r: 0.72, dir: [0.25, 0.62, 1] },
+    headOut: 1, focus: { collar: 0.7 },
   }),
-  // 1 · Lift the lid
+  // 1 · Open the barrel
   pose({
-    frame: { c: [0.66, 0.08, 0.02], r: 0.82, dir: [0.55, 0.72, 0.85] },
-    lid: 1, dim: 0.35, focus: { cassette: 0.4, moving: 0.4, magnet: 0.4, sensor: 0.4, filament: 1 },
+    frame: { c: [0.5, 0.06, 0], r: 0.5, dir: [0.42, 0.8, 0.82] },
+    lid: 1, dim: 0.35, focus: { cassette: 0.5, moving: 0.4, magnet: 0.4, sensor: 0.4, filament: 1 },
   }),
-  // 2 · The printed spring (seen from the device's left so the far wall can't hide the fixed rail)
+  // 2 · The printed spiral springs, seen face-on from the tip side
   pose({
-    frame: { c: [0.645, 0.04, 0.05], r: 0.46, dir: [0.3, 0.85, 0.75] },
-    lid: 3, carriage: 1, dim: 0.85, focus: { cassette: 1, cassette_fixed: 0.6 }, ghost: { head: 0.82, lid: 1, lid_screws: 1, collar: 0.5 },
+    frame: { c: [0.54, 0, 0], r: 0.24, dir: [0.9, 0.5, 0.65] },
+    lid: 3, dim: 0.85, focus: { cassette: 1 }, ghost: { head: 0.85, lid: 1, lid_screws: 1, moving: 0.55, filament: 0.4, collar: 0.6 },
   }),
-  // 3 · Magnet and sensor
+  // 3 · Magnet and sensor (the Hall puck and the magnet cap turn see-through)
   pose({
-    frame: { c: [0.35, 0.0, -0.07], r: 0.24, dir: [0.3, 1, 0.3] },
-    lid: 3, dim: 0.8, field: 1, focus: { magnet: 1, sensor: 1, moving: 0.3 }, ghost: { head: 1, lid: 1, lid_screws: 1, collar: 1, handle_lower: 0.6, handle_upper: 0.6 },
+    frame: { c: [0.345, 0.0, 0], r: 0.15, dir: [0.35, 0.9, 0.6] },
+    lid: 3, dim: 0.8, field: 1, focus: { magnet: 1, sensor: 1 }, ghost: { head: 1, lid: 1, lid_screws: 1, collar: 1, moving: 0.75, cassette: 0.6, handle_lower: 0.92, handle_upper: 0.92, internals: 0.9 },
   }),
   // 4 · The handle
   pose({
-    frame: { c: [-0.66, 0.22, 0], r: 0.95, dir: [0.25, 0.95, 0.85] },
+    frame: { c: [-0.46, 0.22, 0], r: 0.95, dir: [0.25, 0.95, 0.85] },
     upper: 1, dim: 0.6, focus: { internals: 1, handle_upper: 0.35 },
   }),
   // 5 · Press lab
   pose({
-    frame: { c: [0.62, -0.02, -0.01], r: 0.6, dir: [0.42, 0.9, 0.62] },
+    frame: { c: [0.55, -0.02, 0], r: 0.48, dir: [0.42, 0.9, 0.62] },
     lid: 3, dim: 0.3, field: 0.6, shift: [0.14, 0.06], ghost: { head: 0.6, lid: 1, lid_screws: 1 }, focus: { cassette: 0.6, magnet: 0.6, sensor: 0.4, filament: 1 },
   }),
 ]
@@ -163,20 +163,20 @@ export interface Callout {
 }
 
 export const CALLOUTS: Callout[] = [
-  { step: 0, anchor: [214, 0, 25], group: 'lid', label: 'Pressure head', sub: 'Printed spring · magnet · Hall sensor', off: [70, -110] },
-  { step: 0, anchor: [176, 0, 27], group: 'vibration', label: 'Vibration head', sub: '10 mm coin motor', off: [90, 70] },
-  { step: 0, anchor: [150, -20, 26], group: 'collar', label: 'Twist-lock collar', sub: '30° turn · safety slider', off: [-40, -120] },
-  { step: 1, anchor: [205, 0, 25], group: 'lid', label: 'Cover 43', sub: '4 × M3 × 35 from below', off: [-60, -90] },
-  { step: 1, anchor: [244, 0, 6], group: 'moving', label: 'Filament cartridge', sub: 'Twist · lock · replace', off: [80, 60] },
-  { step: 2, anchor: [217.4, -10, -9], group: 'cassette', label: 'Printed flexure 57', sub: 'Two 0.8 mm beams, 27 mm apart', off: [90, 80] },
-  { step: 2, anchor: [205, -21.5, -8.6], group: 'cassette', label: 'Fixed rail', sub: 'Screwed to the chassis', off: [-150, 70] },
-  { step: 2, anchor: [214, 8, 14], group: 'moving', label: 'Carriage 44', sub: 'Lifted to show the spring', off: [80, -90] },
-  { step: 3, anchor: [178, 7, 1.5], group: 'magnet', label: 'Magnet stack', sub: '2 × Ø3 × 2 mm discs', off: [70, -100] },
-  { step: 3, anchor: [170.6, 7, -1.2], group: 'sensor', label: '49E Hall sensor', sub: 'Fixed · 5.0 mm gap', off: [-170, 90] },
-  { step: 4, anchor: [37, 0, 9], group: 'internals', label: 'ESP32', sub: 'Reads, logs, talks', off: [-70, 120] },
+  { step: 0, anchor: [180, 0, 12.4], group: 'lid', label: 'Slim pressure head', sub: 'Ø24.8 mm · everything on one axis', off: [70, -110] },
+  { step: 0, anchor: [136, 0, 10.8], group: 'collar', label: 'Push in, twist 35°', sub: 'A 4-pin plug connects as it locks', off: [-40, -120] },
+  { step: 0, anchor: [225, 0, 0.4], group: 'filament', label: 'Filament tip', sub: 'Twist 30° to replace', off: [60, 90] },
+  { step: 1, anchor: [165, 0, 12.4], group: 'lid', label: 'Upper half', sub: 'Six M2 screws close the barrel', off: [-60, -90] },
+  { step: 1, anchor: [200, 0, 3.4], group: 'moving', label: 'Filament cartridge', sub: 'Twist · lock · replace', off: [80, 70] },
+  { step: 2, anchor: [182.3, 0, 8.6], group: 'cassette', label: 'Spiral spring', sub: '3 arms · 1.0 mm wide · 240° sweep', off: [90, -90] },
+  { step: 2, anchor: [182.3, 0, -8.8], group: 'cassette', label: 'Rim, fixed', sub: 'Clamped in the barrel', off: [-150, 80] },
+  { step: 2, anchor: [182.3, 0, 3], group: 'moving', label: 'Hub, moving', sub: 'Clamps the carriage', off: [90, 90] },
+  { step: 3, anchor: [157.5, 0, 1.5], group: 'magnet', label: 'Magnet stack', sub: '2 × Ø3 × 2 mm discs', off: [70, -100] },
+  { step: 3, anchor: [149.7, 0, -1.5], group: 'sensor', label: '49E Hall sensor', sub: 'Fixed · 5.0 mm gap', off: [-170, 90] },
+  { step: 4, anchor: [37, 0, 9], group: 'internals', label: 'ESP32', sub: 'Reads, shows, logs', off: [-70, 120] },
   { step: 4, anchor: [40, 0, 27.3], group: 'handle_upper', label: '0.96 in OLED', sub: 'Live reading', off: [-90, -80] },
   { step: 4, anchor: [70, 0, -10], group: 'internals', label: '18650 cell', sub: 'USB-C charging', off: [60, 110] },
   { step: 4, anchor: [103, 5, 7.2], group: 'internals', label: 'microSD logger', sub: 'Every sample on record', off: [90, -60] },
-  { step: 5, anchor: [178, 7, 1.5], group: 'magnet', label: 'Magnet', sub: 'Moves with the tip', off: [-60, -110] },
-  { step: 5, anchor: [217.4, -10, -9], group: 'cassette', label: 'Beams bend', sub: 'Fixed-guided, S-shaped', off: [70, 90] },
+  { step: 5, anchor: [157.5, 0, 1.5], group: 'magnet', label: 'Magnet', sub: 'Moves with the tip', off: [-60, -110] },
+  { step: 5, anchor: [182.3, 0, -8.6], group: 'cassette', label: 'Springs flex', sub: 'Hubs move, rims stay', off: [70, 90] },
 ]

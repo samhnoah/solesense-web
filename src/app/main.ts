@@ -155,6 +155,16 @@ app.addEventListener('click', (e) => {
 })
 
 applyLang()
+// Keep the top bar's device pill in step with the connection.
+device.on(() => {
+  const pill = app.querySelector<HTMLElement>('.devpill')
+  if (!pill) return
+  const on = device.link !== 'sim'
+  pill.classList.toggle('is-on', on)
+  const label = pill.querySelector('span')
+  const want = on ? db.device.name : t('device.sim')
+  if (label && label.textContent !== want) label.textContent = want
+})
 window.addEventListener('hashchange', route)
 // Re-render the open screen when data changes elsewhere (another tab).
 window.addEventListener('storage', (e) => { if (e.key === 'ss.app.v1') location.reload() })

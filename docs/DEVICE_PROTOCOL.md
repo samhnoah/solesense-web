@@ -8,6 +8,20 @@ buttons work on a real device. Today the app runs against a simulator
 Protocol v1 (`BLE_PROTOCOL.md`) streams force only and stays supported, so
 the website's 10 g demo keeps working.
 
+## Today: USB serial to the bench firmware
+
+The firmware in `sole-sense/firmware/solesense_pressure` talks over the
+handle's heel USB-C port at 115200 baud. The app's device page connects to it
+with the Web Serial API (Chrome and Edge on a computer; `src/app/serial.ts`):
+
+- It reads the 20 Hz stream `dmV:<n>,gf:<n>`, or `dmV:<n>` alone before the
+  device is calibrated, and treats `gf` as the live force.
+- Lines starting with `#` are shown as device messages.
+- It sends `t` (tare), `p <gf>` (add a calibration point), `l` (list points),
+  `w` (save to flash), `s` (status) and `g` (start or stop SD logging).
+
+Bluetooth and Wi-Fi below are still the plan for the next firmware.
+
 ## Transports
 
 | Transport | Used by | Status |

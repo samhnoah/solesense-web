@@ -17,7 +17,7 @@ export function mountPress(opts: {
     fill: $('ph-fill'), state: $('ph-state'), bar: $('ph-bar'),
   }
   const ticks = Array.from(els.bar.querySelectorAll<HTMLElement>('.tick'))
-  let t = 0.8
+  let t = 1.0
   let travel = 0
   let speed = 0
   let holding = false
