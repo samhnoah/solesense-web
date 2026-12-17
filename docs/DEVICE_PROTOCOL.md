@@ -147,3 +147,8 @@ and publishes it as the `android-latest` release.
 
 - `@cal n= ok=` then one `@calpt gf= dmv=` per point: sent after each calibration save and on `G`. The app keeps a copy.
 - `A <gf> <dmv>`: add one point. With `x` (clear) and `w` (save) the app restores its copy if the device reports `@cal n=0`.
+
+### Auto re-zero (firmware v0.4.3)
+- At the start of a test, and again when it ends (done or stopped), the device re-zeroes the force reading for 2 s. It prints `# tare <mV> (auto, ...)`.
+- If the new zero is more than 0.5 mV from the old one, the tip is probably pressed: the device keeps the old zero and prints `# zero skipped: ...`.
+- The test now waits about 3 s (a notice plus the 2 s average) before the first `@switch fil=`.

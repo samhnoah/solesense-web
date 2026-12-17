@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.2 (full test flow + app sync, Bluetooth switch)
+// SoleSense pressure-head firmware, v0.4.3 (full test flow + app sync, Bluetooth switch, auto re-zero between tests)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -442,6 +442,21 @@ void doTare() {
   Link.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
 }
 
+// Re-zero between tests so each one starts from a clean zero (the Hall output
+// drifts a little with temperature). If the new zero is far from the old one the
+// tip is probably being pressed, so keep the old zero instead of zeroing on a load.
+constexpr float AUTO_ZERO_MAX_SHIFT_MV = 0.5f;
+bool autoZero() {
+  Stats s = averageFor(AVERAGE_MS, "ZERO");
+  if (fabsf(s.mean - tareMv) > AUTO_ZERO_MAX_SHIFT_MV) {
+    Link.printf("# zero skipped: moved %+.2f mV, tip pressed? kept %.2f mV\n", s.mean - tareMv, tareMv);
+    return false;
+  }
+  tareMv = s.mean;
+  Link.printf("# tare %.2f mV (auto, sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  return true;
+}
+
 // -------------------------------------------------------------- SD logging
 void startLog() {
   if (!haveSd) { Link.println("# no SD card"); return; }
@@ -749,7 +764,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.2 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.3 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -1074,6 +1089,8 @@ void runTest() {
     swallowButton();
     if (cal.n == 0 || calDirection() == 0) return;
   }
+  showText("KEEP TIP FREE", "zeroing the force", "", 800);
+  autoZero();
   uint8_t legs = cfgLegs, fil = cfgFil;
   int total = bits(legs) * bits(fil) * 4, n = 0;
   int felt = 0, notFelt = 0, skipped = 0;
@@ -1110,6 +1127,7 @@ void runTest() {
     Link.println("@stop");
     setState("home");
     showText("STOPPED", "test ended early", "", 1500);
+    autoZero();
     return;
   }
   Link.printf("@done felt=%d not=%d skip=%d of=%d\n", felt, notFelt, skipped, total);
@@ -1118,6 +1136,7 @@ void runTest() {
   snprintf(l3, sizeof(l3), "not felt %d  skip %d", notFelt, skipped);
   setState("home");
   waitClick("DONE", l2, l3, "click: home");
+  autoZero();
 }
 
 // ---------------------------------------------------------------- live view
