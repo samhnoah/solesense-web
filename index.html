@@ -77,8 +77,8 @@
       <a href="./app.html" class="btn btn--ghost"><span>Open the app</span><i>↗</i></a>
     </div>
   </div>
-  <div class="hero__index mono hero__intro"><span>FIG. 01 — LIVE CAD MODEL</span><span>73 PARTS · CURRENT DESIGN</span><span class="hero__hint">MOVE YOUR CURSOR</span></div>
-  <figure class="hero__fallback" hidden><img src="./img/device.webp" alt="Render of the SoleSense prototype: a light grey handle with a small screen, a teal twist-lock collar and a rounded pressure head with a thin filament at its tip." width="900" height="560"></figure>
+  <div class="hero__index mono hero__intro"><span>FIG. 01 — LIVE CAD MODEL</span><span>61 PARTS · SLIM PRESSURE HEAD</span><span class="hero__hint">MOVE YOUR CURSOR</span></div>
+  <figure class="hero__fallback" hidden><img src="./img/device.webp" alt="Render of the SoleSense prototype: a light grey handle with a small screen, tapering into a slim pressure head with a thin filament at its tip." width="900" height="560"></figure>
   <div class="hero__scroll mono" aria-hidden="true"><i></i>SCROLL</div>
 </section>
 
@@ -129,7 +129,7 @@
     <div class="buckle__stage">
       <div class="wrap buckle__grid">
         <figure class="buckle__fig">
-          <canvas id="buckle-canvas" role="img" aria-label="Animation: the SoleSense pressure head presses its straight filament into the sole. Inside the head, a printed spring gives way and a magnet moves toward a Hall sensor. A graph shows the force rising to 10 grams and being held there."></canvas>
+          <canvas id="buckle-canvas" role="img" aria-label="Animation: the SoleSense pressure head presses its straight filament into the sole. Inside the slim head, two printed spiral springs flex and a magnet moves toward a Hall sensor. A graph shows the force rising to 10 grams and being held there."></canvas>
           <span class="mono buckle__tag">FIG. 03 — SOLESENSE PRESSURE HEAD, CUTAWAY · SCROLL TO PRESS</span>
         </figure>
         <div class="buckle__side">
@@ -142,7 +142,7 @@
           <div class="buckle__read">
             <span class="mono">THE DEVICE SCREEN</span>
             <div class="oled" role="img" aria-label="The SoleSense screen shows the force in grams, a bar toward the 10 gram target, and a message when the target is reached and held.">
-              <div class="oled__top mono"><span>SOLESENSE · P-HEAD</span><span data-oled-state>READY</span></div>
+              <div class="oled__top mono"><span>PRESSURE</span><span data-oled-state>READY</span></div>
               <div class="oled__val"><b id="buckle-gf">0.0</b><u>GF</u></div>
               <div class="oled__bar"><span class="oled__band"></span><i data-oled-fill></i></div>
               <div class="oled__hold"><i data-oled-hold></i></div>
@@ -179,43 +179,43 @@
     <div class="inside__cards">
       <article class="card" data-step="0">
         <span class="eyebrow mono">04 / INSIDE · 1 OF 5</span>
-        <h2 class="display display--m">One handle.<br><em>Two heads.</em></h2>
-        <p>A pressure head and a vibration head share one handle. Each locks on with a 30° twist and a safety slider, and a four-wire harness runs through the joint.</p>
-        <ul class="chips mono"><li>PRESSURE HEAD</li><li>VIBRATION HEAD</li><li>30° TWIST-LOCK</li></ul>
+        <h2 class="display display--m">Push in.<br><em>Twist to lock.</em></h2>
+        <p>The pressure head is a slim 24.8 mm barrel. It goes into the handle’s nose at one angle only and turns 35° to lock. A four-pin plug inside the joint turns with it, so the connection is made as the head locks. A vibration head on the same joint is planned next.</p>
+        <ul class="chips mono"><li>PRESSURE HEAD</li><li>Ø24.8 MM</li><li>35° TWIST-LOCK</li><li>BUILT-IN PLUG</li></ul>
       </article>
       <article class="card" data-step="1">
         <span class="eyebrow mono">04 / INSIDE · 2 OF 5</span>
-        <h2 class="display display--m">Lift the lid.<br><em>Three parts do the work.</em></h2>
-        <p>Inside the 76 × 56 × 44 mm pressure head sit a printed spring, a pair of magnets and a Hall sensor. Four long screws from underneath hold the cover on.</p>
-        <ul class="chips mono"><li>76 × 56 × 44 MM</li><li>4 × M3 × 35</li><li>REPLACEABLE CARTRIDGE</li></ul>
+        <h2 class="display display--m">Open the barrel.<br><em>Everything on one axis.</em></h2>
+        <p>The barrel splits in two. Down its centre line sit a fixed Hall sensor, a magnet on a moving carriage and two printed springs. A brass screw clamps the carriage together, and the filament tip twists off to be replaced.</p>
+        <ul class="chips mono"><li>TWO HALVES · 6 × M2</li><li>BRASS M2 × 30</li><li>REPLACEABLE TIP</li></ul>
       </article>
       <article class="card" data-step="2">
         <span class="eyebrow mono">04 / INSIDE · 3 OF 5</span>
         <h2 class="display display--m">A spring<br><em>you can print.</em></h2>
-        <p>The teal cassette is one flat print: a fixed rail, two thin beams and a moving rail. Nothing slides in the sensing path, so nothing rubs. Swap in 1.0 or 1.2 mm beams for a stiffer spring.</p>
-        <ul class="chips mono"><li>ONE PART</li><li>2 BEAMS, 27 MM APART</li><li>0.8 · 1.0 · 1.2 MM</li></ul>
+        <p>Each spring is a flat teal disc with three spiral arms. Its rim is clamped in the barrel and its hub holds the carriage, so the tip moves straight in and out on two springs 20 mm apart. Nothing slides in the sensing path, so nothing rubs. Arms 0.8 or 1.2 mm wide make it softer or stiffer.</p>
+        <ul class="chips mono"><li>3 ARMS · 240° SWEEP</li><li>TWO SPRINGS, 20 MM APART</li><li>0.8 · 1.0 · 1.2 MM</li></ul>
       </article>
       <article class="card" data-step="3">
         <span class="eyebrow mono">04 / INSIDE · 4 OF 5</span>
         <h2 class="display display--m">A magnet that moves.<br><em>A sensor that stays.</em></h2>
-        <p>Two Ø3 mm disc magnets ride on the blue carriage with the filament. Five millimetres away, a fixed 49E Hall sensor reads their field: about 17 mT at rest, about 50 mT at the 2 mm travel stop.</p>
+        <p>Two Ø3 mm disc magnets ride at the back of the blue carriage, which moves with the filament. Five millimetres behind them, a fixed 49E Hall sensor reads their field: about 17 mT at rest, about 50 mT at the 2 mm travel stop.</p>
         <ul class="chips mono"><li>5.0 MM GAP</li><li>≈ 17 → 50 MT</li><li>2.0 MM STOP</li></ul>
       </article>
       <article class="card" data-step="4">
         <span class="eyebrow mono">04 / INSIDE · 5 OF 5</span>
         <h2 class="display display--m">The brains<br><em>in the handle.</em></h2>
-        <p>An ESP32 reads the sensor. A 0.96 in screen shows the reading, a microSD card logs every sample, and an 18650 cell with USB-C charging powers the lot.</p>
-        <ul class="chips mono"><li>ESP32</li><li>0.96 IN OLED</li><li>MICROSD LOG</li><li>18650 · USB-C</li></ul>
+        <p>An ESP32 reads the sensor and turns it into grams with a calibration measured on a balance. A 0.96 in screen shows the reading, a microSD card logs every sample, and an 18650 cell with USB-C charging powers the lot. The first firmware already does all of this.</p>
+        <ul class="chips mono"><li>ESP32</li><li>0.96 IN OLED</li><li>MICROSD LOG</li><li>18650 · USB-C</li><li>FIRMWARE V0</li></ul>
       </article>
       <article class="card card--press" data-step="5" id="press">
         <span class="eyebrow mono">05 / PRESS IT</span>
         <h2 class="display display--m">Press<br><em>and hold.</em></h2>
-        <p>The tip pushes the carriage, the beams bend, the magnet closes on the sensor and the reading climbs. Try a stiffer spring and feel the difference.</p>
+        <p>The tip pushes the carriage, the spiral springs flex, the magnet closes on the sensor and the reading climbs. Try a stiffer spring pair and feel the difference.</p>
         <div class="press-ctl">
           <button type="button" class="hold" id="press-hold" aria-describedby="press-help"><span class="hold__ring"></span><span class="hold__label">Hold to press</span><kbd class="mono">SPACE</kbd></button>
-          <div class="seg-ctl mono" id="press-beam" role="radiogroup" aria-label="Spring beam width">
-            <button type="button" role="radio" aria-checked="true" data-t="0.8">0.8 mm</button>
-            <button type="button" role="radio" aria-checked="false" data-t="1.0">1.0 mm</button>
+          <div class="seg-ctl mono" id="press-beam" role="radiogroup" aria-label="Spring arm width">
+            <button type="button" role="radio" aria-checked="false" data-t="0.8">0.8 mm</button>
+            <button type="button" role="radio" aria-checked="true" data-t="1.0">1.0 mm</button>
             <button type="button" role="radio" aria-checked="false" data-t="1.2">1.2 mm</button>
           </div>
         </div>
@@ -237,13 +237,13 @@
         <div><dt>GAP</dt><dd><i id="ph-gap">5.00</i> mm</dd></div>
       </dl>
       <p class="press-hud__state" id="ph-state">AT REST</p>
-      <small>IDEAL-BEAM ESTIMATE · E = 2500 MPA AND N35 MAGNETS ASSUMED · TRAVEL DRAWN ×2 · 1, 10, 75 GF ARE DESIGN TARGETS</small>
+      <small>SPIRAL-SPRING ESTIMATE · PETG, E = 2000 MPA AND N35 MAGNETS ASSUMED · TRAVEL DRAWN ×2 · 1, 10, 75 GF ARE DESIGN TARGETS</small>
     </div>
 
     <div class="inside__progress" aria-hidden="true"><i id="inside-bar"></i></div>
     <div class="inside__fallback" hidden>
-      <figure><img src="./img/exploded.webp" alt="Exploded view of the pressure head: the blue carriage lifted above the teal printed spring cassette inside the white housing." loading="lazy" width="900" height="560"><figcaption class="mono">EXPLODED HEAD · CAD RENDER</figcaption></figure>
-      <figure><img src="./img/inside.webp" alt="Cutaway of the assembled pressure head showing the carriage, the spring cassette and the Hall sensor mounted at the back." loading="lazy" width="900" height="560"><figcaption class="mono">INSIDE THE HEAD · CAD RENDER</figcaption></figure>
+      <figure><img src="./img/exploded.webp" alt="Section through the joint: the pressure head held off the handle at its entry angle, its male plug pins lined up with the female plug on a turning disc in the nose." loading="lazy" width="900" height="560"><figcaption class="mono">PUSH IN, THEN TWIST · CAD RENDER</figcaption></figure>
+      <figure><img src="./img/inside.webp" alt="Section through the slim pressure head: the Hall sensor at the back, the magnet on the moving carriage, and two teal spiral springs 20 mm apart, all on one axis." loading="lazy" width="900" height="560"><figcaption class="mono">INSIDE THE HEAD · CAD RENDER</figcaption></figure>
     </div>
   </div>
 </section>
@@ -285,30 +285,31 @@
     </div>
 
     <div class="numbers">
-      <article class="reveal"><b class="display display--m"><span data-count="35">35</span></b><p>print-ready part files</p></article>
-      <article class="reveal"><b class="display display--m"><span data-count="6">6</span></b><p>packed print plates</p></article>
-      <article class="reveal"><b class="display display--m"><span data-count="29">29</span></b><p>page illustrated build guide</p></article>
-      <article class="reveal"><b class="display display--m">7:49</b><p>narrated assembly video</p></article>
+      <article class="reveal"><b class="display display--m"><span data-count="31">31</span></b><p>print-ready part files</p></article>
+      <article class="reveal"><b class="display display--m"><span data-count="5">5</span></b><p>PETG print plates for the X1E</p></article>
+      <article class="reveal"><b class="display display--m"><span data-count="27">27</span></b><p>page illustrated build guide</p></article>
+      <article class="reveal"><b class="display display--m">7:32</b><p>narrated assembly video</p></article>
     </div>
 
     <div class="status__grid">
       <div class="ledger reveal">
         <h3 class="mono"><i class="ok"></i> DONE</h3>
         <ul>
-          <li>Full 3D design in FreeCAD and STEP, with every part ready to print</li>
-          <li>Recorded CAD checks: closed solids, clean exports, spring travel, clearances, service access</li>
-          <li>Wiring and ESP32 pin map, fitted to electronics already bought</li>
+          <li>Slim pressure head: 35° twist-lock with a built-in plug, spiral springs, sensor and magnet on one axis</li>
+          <li>Recorded CAD checks: closed solids, spring travel and stops, arm clearance, screw engagement, fitting and twisting the head with its plug</li>
+          <li>First firmware: reads the sensor, calibrates against a balance, shows grams on the screen and logs to the SD card</li>
+          <li>Wiring diagram and ESP32 pin map, fitted to electronics already bought</li>
           <li>Illustrated assembly PDF and a narrated video, every screw included</li>
-          <li>Clear foot guide in five sizes, left and right</li>
-          <li>The Bluetooth contract this website’s test speaks</li>
+          <li>Clear foot guide in five sizes, left and right, and the SoleSense app</li>
         </ul>
       </div>
       <div class="ledger ledger--next reveal">
         <h3 class="mono"><i class="next"></i> NEXT</h3>
         <ul>
-          <li>Print the parts and check the fit</li>
-          <li>Calibrate force against a checked balance, 0 to 75 gf, loading and unloading</li>
-          <li>Write the ESP32 firmware: reading, logging, display and Bluetooth</li>
+          <li>Print the parts in PETG and check the fit, starting with the joint and spring coupons</li>
+          <li>Calibrate force against a checked balance, 0 to 75 gf, and choose the spring pair</li>
+          <li>Firmware: Bluetooth or Wi-Fi to the app, battery level</li>
+          <li>The vibration head: a 128 Hz coin-motor head on the same twist-lock joint</li>
           <li>Measure accuracy, drift and repeatability over many presses</li>
           <li>Clinical review of the test sites and the workflow</li>
         </ul>
@@ -319,13 +320,15 @@
       <button type="button" class="film__poster" id="film-open" aria-haspopup="dialog">
         <img src="./media/assembly-poster.webp" alt="" loading="lazy" width="1280" height="720">
         <span class="film__play" aria-hidden="true"><i></i></span>
-        <span class="film__label"><span class="mono">ASSEMBLY GUIDE · 7:49 · CAPTIONED</span><b class="display display--s">Watch the whole build</b></span>
+        <span class="film__label"><span class="mono">ASSEMBLY GUIDE · 7:32 · CAPTIONED</span><b class="display display--s">Watch the whole build</b></span>
       </button>
       <ol class="revs">
         <li><span class="mono">R03–R06</span><p>Concept studies of the head and handle</p></li>
         <li><span class="mono">R07</span><p>Magnetic head on metal leaf springs</p></li>
         <li><span class="mono">R08</span><p>The printed flexure replaces the leaves</p></li>
-        <li class="is-now"><span class="mono">NOW</span><p>Fitted to the bought electronics, full assembly guide</p></li>
+        <li><span class="mono">OCT</span><p>Fitted to the bought electronics, full assembly guide</p></li>
+        <li class="is-now"><span class="mono">NOW</span><p>Slim twist-lock pressure head, spiral springs, first firmware</p></li>
+        <li><span class="mono">NEXT</span><p>Vibration head on the same joint</p></li>
       </ol>
     </div>
 
@@ -352,8 +355,8 @@
       <div>
         <span class="eyebrow mono">THE SOLESENSE APP</span>
         <h3 class="display display--s">The full test, <em>on record.</em></h3>
-        <p>Four spots on each foot at 1, 10 and 75 gf, then 128 Hz vibration. Every result is kept with the patient, graded against the IWGDF risk groups, and followed over time. For clinics, and for people testing at home with a helper. In English and Arabic.</p>
-        <ul class="chips mono"><li>1 · 10 · 75 GF</li><li>128 HZ VIBRATION</li><li>PATIENT RECORDS</li><li>IWGDF RISK</li><li>HOME MODE</li><li>العربية</li></ul>
+        <p>Four spots on each foot at 1, 10 and 75 gf, read live from the device over a USB cable. Every result is kept with the patient, graded against the IWGDF risk groups, and followed over time. The 128 Hz vibration test joins when the vibration head is ready. For clinics, and for people testing at home with a helper. In English and Arabic.</p>
+        <ul class="chips mono"><li>1 · 10 · 75 GF</li><li>LIVE OVER USB</li><li>PATIENT RECORDS</li><li>IWGDF RISK</li><li>HOME MODE</li><li>العربية</li></ul>
       </div>
       <a href="./app.html" class="btn btn--solid"><span>Open the app</span><i>↗</i></a>
     </div>
@@ -405,7 +408,7 @@
       <source src="./media/assembly-guide.mp4" type="video/mp4">
       <track kind="captions" src="./media/assembly-guide.vtt" srclang="en" label="English" default>
     </video>
-    <div class="modal__bar mono"><span>SOLESENSE ASSEMBLY GUIDE · 7:49 · SYNTHETIC NARRATION</span><button type="button" class="icon-btn" id="film-close" aria-label="Close video">✕</button></div>
+    <div class="modal__bar mono"><span>SOLESENSE ASSEMBLY GUIDE · 7:32 · SYNTHETIC NARRATION</span><button type="button" class="icon-btn" id="film-close" aria-label="Close video">✕</button></div>
   </div>
 </dialog>
 

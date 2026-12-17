@@ -24,6 +24,8 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
 
   let stage: Stage = 'setup'
   let mode: 'quick' | 'full' = 'quick'
+  // The vibration head is planned; until it exists the test is pressure only.
+  let withVib = false
   let phase: Phase = 'ready'
   let sites: Sites = { right: {}, left: {} }
   let vibIdx = 0
@@ -43,7 +45,7 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
     return null
   }
   const vibPos = () => ({ foot: FEET[Math.floor(vibIdx / 4)], site: SITES[vibIdx % 4] })
-  const totalSteps = () => (mode === 'quick' ? 16 : 24) + 8
+  const totalSteps = () => (mode === 'quick' ? 16 : 24) + (withVib ? 8 : 0)
   function doneSteps(): number {
     let n = 0
     for (const foot of FEET) for (const site of SITES) n += Object.keys(sites[foot][site]?.f ?? {}).length
@@ -69,7 +71,7 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
       r.f[pos.force] = felt
       ;(r.peak ??= {})[pos.force] = Math.round(peak * 10) / 10
       device.release()
-      if (!pressPos()) stage = 'swap'
+      if (!pressPos()) stage = withVib ? 'swap' : 'wound'
       else device.setTarget(pressPos()!.force)
     } else if (stage === 'vib') {
       const v = vibPos()
@@ -207,7 +209,7 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
   }
 
   function renderSetup(): void {
-    const ble = device.link === 'ble'
+    const ble = device.link !== 'sim'
     root.innerHTML = `${header()}
       <div class="head"><div><span class="label">${tx('test.for', { name: p!.name })}</span><h1 class="display">${tx('test.newTitle')}</h1></div></div>
       <form class="setup">
@@ -218,16 +220,20 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
           </div></fieldset>
         <fieldset style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:10px">${tx('test.deviceLabel')}</legend>
           <div class="opts">
-            <div class="opt"><span style="${ble ? '' : 'border-color:var(--teal);background:var(--teal-wash)'}"><b>${ble ? esc(db.device.name) : tx('test.sim')}</b><small>${ble ? tx('device.connected') : tx('test.simDesc')}</small></span></div>
-            ${device.bleSupported && !ble ? `<button type="button" class="btn" data-ble style="height:100%">${device.connecting ? tx('test.connecting') : tx('device.connectBle')}</button>` : ''}
+            <div class="opt"><span style="border-color:var(--teal);background:var(--teal-wash)"><b>${ble ? esc(db.device.name) : tx('test.sim')}</b><small>${ble ? (device.link === 'usb' ? tx('test.usbDesc') : tx('device.connected')) : tx('test.simDesc')}</small></span></div>
+            ${device.usbSupported && !ble ? `<button type="button" class="btn" data-usb style="height:100%">${device.connecting ? tx('test.connecting') : tx('device.connectUsb')}</button>` : ''}
           </div>
+          ${device.link === 'usb' && device.uncalibrated ? `<p class="banner banner--bad" style="margin-top:10px">${tx('test.uncal')}</p>` : ''}
           ${device.error === 'failed' ? `<p class="muted" style="margin-top:8px">${tx('test.bleFail')}</p>` : ''}
+        </fieldset>
+        <fieldset style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:10px">${tx('test.vibLabel')}</legend>
+          <label class="check" style="border:0"><input type="checkbox" name="vib"${withVib ? ' checked' : ''}><span>${tx('test.vibInclude')}<small>${tx('test.vibIncludeHelp')}</small></span></label>
         </fieldset>
         <div><button class="btn btn--solid btn--big" type="submit">${tx('start.go')}</button></div>
       </form>`
-    root.querySelector('form')!.addEventListener('change', (e) => { const i = e.target as HTMLInputElement; if (i.name === 'mode') mode = i.value as typeof mode })
+    root.querySelector('form')!.addEventListener('change', (e) => { const i = e.target as HTMLInputElement; if (i.name === 'mode') mode = i.value as typeof mode; if (i.name === 'vib') withVib = i.checked })
     root.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); stage = 'prep'; render() })
-    root.querySelector('[data-ble]')?.addEventListener('click', async () => { await device.connectBle(); render() })
+    root.querySelector('[data-usb]')?.addEventListener('click', async () => { await device.connectUsb(); render() })
   }
 
   function renderPrep(): void {

@@ -3,21 +3,24 @@
 // validation/flexure_sizing.json). These are ideal estimates used to animate
 // the page. No force accuracy follows from them.
 
-/** Assumed elastic modulus of the printed beams, MPa (the notes' illustrative value). */
-export const E_MPA = 2500
-/** Beam height (b) and span (L), mm. */
-export const BEAM_H = 2.4
-export const BEAM_L = 24
-/** Compression stop, mm. Past it, force bypasses the spring into the housing. */
+/** Assumed elastic modulus of printed PETG, MPa (the sizing notes' PETG value). */
+export const E_MPA = 2000
+/** Compression stop, mm. Past it, force bypasses the springs into the barrel. */
 export const STOP_MM = 2.0
 /** Magnet face to Hall package face at rest, mm. */
 export const GAP_MM = 5.0
 
 const N_PER_GF = 0.00980665
 
-/** Stiffness of two ideal fixed-guided beams, N/mm: k = 2 E b t³ / L³. */
+/**
+ * Stiffness of the two spiral diaphragms together, N/mm, by arm width (mm), at
+ * E = 2000 MPa, from hardware/validation/flexure_sizing.json (beam model with
+ * bending and torsion; rim clamped, hub guided).
+ */
+const K: Record<string, number> = { '0.8': 0.3833, '1': 0.5649, '1.2': 0.7595 }
+
 export function stiffness(t: number): number {
-  return (2 * E_MPA * BEAM_H * t ** 3) / BEAM_L ** 3
+  return K[String(t)] ?? K['1']
 }
 
 export function forceGf(deltaMm: number, t: number): number {

@@ -23,8 +23,7 @@ Four sites per foot, the windows of the clear foot guide: big toe and the 1st,
 
 1. **Pressure head.** *Standard:* 10 gf at each site, then 1 gf if felt or 75 gf
    if not (16 presses). *Full:* 1, 10 and 75 gf at every site (24 presses).
-2. **Change head.**
-3. **Vibration head,** 128 Hz, felt or not felt at the same 8 sites.
+2. **Vibration (optional, off by default):** change to the vibration head and test 128 Hz, felt or not felt, at the same 8 sites. The vibration head is planned, so this step stays off until it exists.
 4. **Wound check:** "Any wound, blister, cut, redness or swelling?"
 
 At home the screens address the helper, with larger buttons.
@@ -68,6 +67,7 @@ patients, tests, alerts, device.
 | `src/app/views/` | Clinician screens, test and result, home screens, device |
 | `src/app/rules.ts` | Grading, LOPS, IWGDF risk, alerts |
 | `src/app/store.ts` | Data shapes and sample data |
-| `src/app/device.ts` | Simulator and Bluetooth |
+| `src/app/device.ts` | Simulator, USB (bench firmware) and Bluetooth |
+| `src/app/serial.ts` | USB serial link to the bench firmware |
 | `src/app/i18n/` | English and Arabic text |
 | `src/styles/app.css` | App styles, both themes |

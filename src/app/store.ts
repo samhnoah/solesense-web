@@ -57,7 +57,7 @@ export interface TestRecord {
   operator: 'clinician' | 'home'
   operatorName: string
   mode: 'quick' | 'full'
-  device: 'sim' | 'ble' | 'wifi'
+  device: 'sim' | 'usb' | 'ble' | 'wifi'
   sites: Record<Foot, Partial<Record<SiteKey, SiteResult>>>
   /** Answer to "Any wound, blister, redness or swelling on the feet?" */
   wound: boolean | null
