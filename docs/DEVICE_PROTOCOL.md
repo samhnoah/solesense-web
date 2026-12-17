@@ -84,3 +84,12 @@ Every message is one JSON object with a `t` (type) field. Commands may carry an
 
 These numbers and message names are a proposal for the firmware team. Change
 them here and in `src/app/device.ts` together.
+
+
+## Bluetooth to the bench firmware (v0.3)
+
+Same text protocol as USB, carried over the Nordic UART service
+(service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`; write commands to `...0002...`, read notifications from `...0003...`).
+Notifications are 20-byte pieces of a newline-terminated line; the app reassembles them (`src/app/ble.ts`).
+Extra command: `P <gf>` records a calibration point, replacing an earlier one at that load. The app's
+calibration page sends `x`, `t`, `P 1`, `P 10`, `P 75`, `w` and waits for the matching `# tare`, `# point` and `# saved` lines.

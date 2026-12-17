@@ -4,6 +4,9 @@
 // prints `#` lines for messages, and takes one-letter commands ending in a
 // newline: t tare, p <gf> add a calibration point, l list, w save, s status.
 
+import { parseLine } from './wire'
+import type { Wire, WireHandlers } from './wire'
+
 interface SerialPortLike {
   open(o: { baudRate: number }): Promise<void>
   close(): Promise<void>
@@ -14,13 +17,9 @@ interface SerialLike { requestPort(): Promise<SerialPortLike> }
 
 export const serialSupported = typeof navigator !== 'undefined' && 'serial' in navigator
 
-export interface SerialHandlers {
-  onReading(gf: number | null, dmv: number): void
-  onMessage(line: string): void
-  onClose(): void
-}
+export type SerialHandlers = WireHandlers
 
-export class SerialLink {
+export class SerialLink implements Wire {
   private port: SerialPortLike | null = null
   private reader: ReadableStreamDefaultReader<string> | null = null
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null
@@ -59,11 +58,7 @@ export class SerialLink {
     if (!this.closing) this.h.onClose()
   }
 
-  private parse(line: string): void {
-    if (line.startsWith('#')) { this.h.onMessage(line.replace(/^#\s?/, '')); return }
-    const m = line.match(/dmV:(-?[\d.]+)(?:,gf:(-?[\d.]+))?/)
-    if (m) this.h.onReading(m[2] !== undefined ? Number(m[2]) : null, Number(m[1]))
-  }
+  private parse(line: string): void { parseLine(line, this.h) }
 
   async send(cmd: string): Promise<void> {
     if (!this.writer) return
