@@ -626,3 +626,15 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .sum3__y b { color: var(--teal-ink); } .sum3__n b { color: var(--coral-ink); }
 .panel__head { flex-wrap: wrap; }
 .panel__head .label { text-align: end; max-width: 60%; }
+
+/* Start requirements */
+.reqs{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.req{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.req>span:first-child{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-weight:700;font-size:13px;flex:none}
+.req--ok>span:first-child{background:color-mix(in srgb,var(--fil-0,#3ddc84) 25%,transparent);color:var(--fil-0,#3ddc84)}
+.req--no>span:first-child{background:color-mix(in srgb,#ff6b5e 25%,transparent);color:#ff6b5e}
+.req .link{background:none;border:0;padding:0;cursor:pointer}
+[data-start][data-off]{opacity:.55}
+select.pulse{animation:selpulse .7s ease 3;outline:2px solid #ff6b5e}
+@keyframes selpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,#ff6b5e 35%,transparent)}}
+@media (prefers-reduced-motion:reduce){select.pulse{animation:none}}

@@ -186,7 +186,18 @@ class Device {
   /** Ask the device to drop this link, then close it here too. */
   disconnectFromDevice(): void { if (this.isFw) void this.wire?.send('D'); setTimeout(() => this.disconnect(), 250) }
   /** Start the test on the device. Same as choosing Start test on its screen. */
-  startTest(): void { this.run = null; this.fwCmd('T') }
+  startTest(): void {
+    // Show the run at once; the device's own `@start` replaces this as soon as it answers.
+    this.run = { legs: this.cfg.legs, fil: this.cfg.fil, total: 0, phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
+    this.fwCmd('T')
+    this.emit()
+    const mine = this.run
+    setTimeout(() => {
+      if (this.run === mine && this.devState === 'home') { this.run = null; this.emit(); this.startNoAnswer?.() }
+    }, 2500)
+  }
+  /** Called when the device did not start a test after Start (set by the Run page). */
+  startNoAnswer?: () => void
   /** Answer "felt it?" for the spot the device is asking about. */
   answer(felt: boolean): void { this.fwCmd(felt ? 'Y' : 'N') }
   /** Continue after a filament or foot switch, or skip the current spot. */

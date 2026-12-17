@@ -181,6 +181,8 @@ export const en = {
     bt: 'Bluetooth', btDisc: 'Disconnect', btOff: 'Turn device Bluetooth off',
     btOffAsk: 'Turn Bluetooth off on the device? This app will disconnect. Turn it on again from the device: Settings, Bluetooth.',
     spots: '{n} spots', start: 'Start test', startHint: 'Or choose Start test on the device.',
+    noAnswer: 'The device did not start the test. Check it is on its home screen and calibrated.',
+    reqTitle: 'Before you start', reqPatient: 'A patient is chosen', reqPatientFix: 'Choose one', reqPatientAll: 'Open patient list', reqPatientToast: 'Choose who is being tested first. The Patient list is at the top of this card.', reqPatientRun: 'Choose the patient now, or this test cannot be saved.', reqCal: 'The device is calibrated', reqHome: 'The device is on its home screen ({screen} now)',
     notCal: 'The device is not calibrated yet.', notCalGo: 'Calibrate it',
     busy: 'The device is on its {screen} screen. Go back to its home screen to start.',
     sound: 'Sound on', soundOff: 'Sound off',
