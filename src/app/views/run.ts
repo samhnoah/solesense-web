@@ -177,11 +177,32 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
   }
 
   // ── Side card ──
+  /** The things a test needs, with a way to fix each one. */
+  function checklist(): string {
+    const row = (ok: boolean, label: string, fix = '') => `<li class="req ${ok ? 'req--ok' : 'req--no'}"><span aria-hidden="true">${ok ? '✓' : '!'}</span><span>${label}</span>${ok ? '' : fix}</li>`
+    const patientFix = home ? '' : `<button type="button" class="link" data-needpatient>${tx('run.reqPatientFix')}</button><a class="link" href="#/patients">${tx('run.reqPatientAll')}</a>`
+    return `<ul class="reqs" aria-label="${tx('run.reqTitle')}">
+      ${row(!!chosenPid, tx('run.reqPatient'), patientFix)}
+      ${row(!device.uncalibrated, tx('run.reqCal'), `<a class="link" href="#/calibrate">${tx('run.notCalGo')}</a>`)}
+      ${row(device.devState === 'home', tx('run.reqHome', { screen: device.devState }))}
+    </ul>`
+  }
+
+  /** Start was pressed but something is missing: say what, and take the person to it. */
+  device.startNoAnswer = () => toast(t('run.noAnswer'))
+  function explainMissing(): void {
+    if (!chosenPid) {
+      toast(t('run.reqPatientToast'))
+      const sel = el.querySelector<HTMLSelectElement>('[data-pid]')
+      if (sel) { sel.scrollIntoView({ block: 'center', behavior: 'smooth' }); sel.focus(); sel.classList.add('pulse'); setTimeout(() => sel.classList.remove('pulse'), 2000) }
+      else go('/patients')
+    } else if (device.uncalibrated) { toast(t('run.notCal')); go('/calibrate') }
+    else toast(t('run.busy', { screen: device.devState }))
+  }
+
   function setupHtml(): string {
     const spots = (device.cfg.fil ? [0, 1, 2].filter((f) => bit(device.cfg.fil, f)).length : 0) * (device.cfg.legs === 3 ? 2 : 1) * 4
-    const calWarn = device.uncalibrated ? `<div class="banner banner--bad">${tx('run.notCal')} <a href="#/calibrate">${tx('run.notCalGo')}</a></div>` : ''
-    const busy = device.devState !== 'home' ? `<div class="banner">${tx('run.busy', { screen: device.devState })}</div>` : ''
-    const can = !device.uncalibrated && device.devState === 'home'
+    const can = !device.uncalibrated && device.devState === 'home' && !!chosenPid
     return `
       <section class="panel run__card">
         <div class="panel__head"><h2>${tx('run.options')}</h2><span class="tag tag--ok">${tx('run.spots', { n: spots })}</span></div>
@@ -191,8 +212,8 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
         <p class="muted small">${tx('run.synced')}</p>
         <p class="muted small">${esc(db.device.name)}${device.fwVersion ? ' · fw ' + esc(device.fwVersion) : ''}${device.btOn ? '' : ' · Bluetooth off'}</p>
         <div class="field"><span>${tx('run.bt')}</span><div class="seg"><button type="button" data-btdisc>${tx('run.btDisc')}</button><button type="button" data-btoff>${tx('run.btOff')}</button></div></div>
-        ${calWarn}${busy}
-        <button class="btn btn--solid btn--big btn--block" data-start${can ? '' : ' disabled'}>${ico.play}${tx('run.start')}</button>
+        ${checklist()}
+        <button class="btn btn--solid btn--big btn--block" data-start${can ? '' : ' data-off'}>${ico.play}${tx('run.start')}</button>
         
         <p class="muted small">${tx('run.startHint')}</p>
       </section>`
@@ -260,6 +281,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
   function sideHtml(): string {
     const run = device.run
     if (!run) return setupHtml()
+    if (!chosenPid && !home) return `<div class="banner banner--bad">${tx('run.reqPatientRun')}</div>${patientBlock()}` + (run.phase === 'done' || run.phase === 'stopped' ? doneHtml(run) : nowHtml(run))
     if (run.phase === 'done' || run.phase === 'stopped') return doneHtml(run)
     return nowHtml(run)
   }
@@ -315,7 +337,11 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
     }))
     el.querySelector('[data-btdisc]')?.addEventListener('click', () => device.disconnectFromDevice())
     el.querySelector('[data-btoff]')?.addEventListener('click', () => { if (confirm(tx('run.btOffAsk'))) device.bluetoothOff() })
-    el.querySelector('[data-start]')?.addEventListener('click', () => { unlockSound(); wound = null; device.startTest() })
+    el.querySelector('[data-needpatient]')?.addEventListener('click', explainMissing)
+    el.querySelector('[data-start]')?.addEventListener('click', () => {
+      if (!chosenPid || device.uncalibrated || device.devState !== 'home') { explainMissing(); return }
+      unlockSound(); wound = null; device.startTest()
+    })
     el.querySelector('[data-next]')?.addEventListener('click', () => device.next())
     el.querySelectorAll<HTMLElement>('[data-ans]').forEach((b) => b.addEventListener('click', () => device.answer(b.dataset.ans === '1')))
     el.querySelector('[data-stop]')?.addEventListener('click', () => { if (confirm(t('run.stopSure'))) device.stopTest() })

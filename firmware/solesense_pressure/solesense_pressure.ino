@@ -1356,7 +1356,7 @@ void loop() {
     if (sel == 0) runTest(); else runMenu();
     swallowButton();
   }
-  if (startReq) { startReq = false; runTest(); swallowButton(); }
+  if (startReq) { startReq = false; showText("TEST START", bleConnected ? "from the app" : "", "", 700); runTest(); swallowButton(); }
 
   uint32_t now = millis();
   if ((int32_t)(now - nextDisplay) >= 0) {
