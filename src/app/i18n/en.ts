@@ -178,6 +178,8 @@ export const en = {
     feet: 'Feet', both: 'Both feet', rightOnly: 'Right only', leftOnly: 'Left only',
     filaments: 'Filaments', fil1: '1 g', fil10: '10 g', fil75: '75 g', green: 'Green', blue: 'Blue', red: 'Red',
     synced: 'Shared with the device: change it here or on the device.',
+    bt: 'Bluetooth', btDisc: 'Disconnect', btOff: 'Turn device Bluetooth off',
+    btOffAsk: 'Turn Bluetooth off on the device? This app will disconnect. Turn it on again from the device: Settings, Bluetooth.',
     spots: '{n} spots', start: 'Start test', startHint: 'Or choose Start test on the device.',
     notCal: 'The device is not calibrated yet.', notCalGo: 'Calibrate it',
     busy: 'The device is on its {screen} screen. Go back to its home screen to start.',

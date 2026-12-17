@@ -189,6 +189,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
         <div class="field"><span>${tx('run.feet')}</span>${legsSeg(true)}</div>
         <div class="field"><span>${tx('run.filaments')}</span>${filChips(true)}</div>
         <p class="muted small">${tx('run.synced')}</p>
+        <div class="field"><span>${tx('run.bt')}</span><div class="seg"><button type="button" data-btdisc>${tx('run.btDisc')}</button><button type="button" data-btoff>${tx('run.btOff')}</button></div></div>
         ${calWarn}${busy}
         <button class="btn btn--solid btn--big btn--block" data-start${can ? '' : ' disabled'}>${ico.play}${tx('run.start')}</button>
         ${chosenPid ? '' : `<p class="muted small">${tx('run.noPatient')}</p>`}
@@ -311,6 +312,8 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
       if (next === 0) { toast(t('run.filaments') + ': 1'); return }
       device.setConfig(device.cfg.legs, next)
     }))
+    el.querySelector('[data-btdisc]')?.addEventListener('click', () => device.disconnectFromDevice())
+    el.querySelector('[data-btoff]')?.addEventListener('click', () => { if (confirm(tx('run.btOffAsk'))) device.bluetoothOff() })
     el.querySelector('[data-start]')?.addEventListener('click', () => { unlockSound(); wound = null; device.startTest() })
     el.querySelector('[data-next]')?.addEventListener('click', () => device.next())
     el.querySelectorAll<HTMLElement>('[data-ans]').forEach((b) => b.addEventListener('click', () => device.answer(b.dataset.ans === '1')))
