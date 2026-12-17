@@ -51,6 +51,10 @@ export function dashView(el: HTMLElement): void {
         </section>
       </div>
       <div class="stack">
+        <a class="panel cta" href="#/run">
+          <span class="cta__ico">${ico.play}</span>
+          <span><b>${tx('run.start')}</b><small>${tx('run.label')} · ${tx('run.sub')}</small></span>
+        </a>
         <section class="panel">
           <div class="panel__head"><h2>${tx('dash.riskMix')}</h2><span class="label">${tx('dash.riskMixHelp')}</span></div>
           <div class="riskbar" role="img" aria-label="${tx('dash.riskMix')}">${bar}</div>

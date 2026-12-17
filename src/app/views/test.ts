@@ -21,6 +21,8 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
   const p = patient(pid)
   if (!p) { go('/'); return () => {} }
   const home = s.role === 'home'
+  // A connected device runs the whole test itself: follow it on the run page.
+  if (device.isFw) { go(`/run/${pid}`); return () => {} }
 
   let stage: Stage = 'setup'
   let mode: 'quick' | 'full' = 'quick'

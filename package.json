@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "model": "python3 scripts/build-model.py ../sole-sense public/models/solesense.raw.glb && npx -y @gltf-transform/cli@4.5.1 meshopt public/models/solesense.raw.glb public/models/solesense.glb && rm public/models/solesense.raw.glb"
+    "model": "python3 scripts/build-model.py ../sole-sense public/models/solesense.raw.glb && npx -y @gltf-transform/cli@4.5.1 meshopt public/models/solesense.raw.glb public/models/solesense.glb && rm public/models/solesense.raw.glb",
+    "app:build": "npm run build && rm -rf dist-app && cp -r dist dist-app && cp dist/app.html dist-app/index.html",
+    "app:sync": "npm run app:build && cap sync android"
   },
   "dependencies": {
     "gsap": "^3.15.1",
@@ -16,6 +18,10 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@capacitor-community/bluetooth-le": "^9.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^9.2.0",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
     "@types/three": "^0.187.0",
