@@ -3,9 +3,11 @@
 // Edge, and Wi-Fi in the phone app (phase 3).
 // Every command the screens can send is listed in docs/DEVICE_PROTOCOL.md.
 
-import { BLE_FORCE_CHAR, BLE_SERVICE, bleSupported } from '../test/source'
+import { bleSupported } from '../test/source'
 import { db, save } from './store'
 import { SerialLink, serialSupported } from './serial'
+import { BleLink } from './ble'
+import type { Wire, WireHandlers } from './wire'
 import type { Force } from './store'
 
 export type Link = 'sim' | 'usb' | 'ble' | 'wifi'
@@ -31,14 +33,19 @@ class Device {
   private raf = 0
   private last = 0
   private vibTimer = 0
-  private gatt: BluetoothRemoteGATTServer | null = null
-  private usb: SerialLink | null = null
+  private wire: Wire | null = null
+  private lineListeners = new Set<(line: string) => void>()
   private listeners = new Set<Listener>()
+
+  /** True when a real device (USB cable or Bluetooth) is connected. */
+  get isFw(): boolean { return this.link === 'usb' || this.link === 'ble' }
 
   readonly bleSupported = bleSupported
   readonly usbSupported = serialSupported
 
   on(fn: Listener): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn) }
+  /** Every `#` message line the firmware sends, as it arrives. */
+  onLine(fn: (line: string) => void): () => void { this.lineListeners.add(fn); return () => this.lineListeners.delete(fn) }
   private emit() { this.listeners.forEach((fn) => fn()) }
 
   /** Firmware commands for the USB link (sole-sense/firmware/README.md). */
@@ -49,9 +56,9 @@ class Device {
   private send(cmd: Command, arg?: string): boolean {
     let ok = this.link === 'sim'
     let note: string | undefined
-    if (this.link === 'usb') {
+    if (this.isFw) {
       const f = Device.USB[cmd]
-      if (f) { void this.usb?.send(f(arg)); ok = true; note = f(arg) }
+      if (f) { void this.wire?.send(f(arg)); ok = true; note = f(arg) }
       else note = 'not in firmware v0'
     } else if (!ok) note = 'protocol v2' // Bluetooth v1 carries force readings only
     this.log.unshift({ at: Date.now(), cmd, arg, ok, note })
@@ -59,20 +66,16 @@ class Device {
     return ok
   }
 
-  /** Raw firmware command over USB (calibration: l list, w save, x clear). */
+  /** Raw firmware command over USB or Bluetooth (l list, w save, x clear, P <gf> replace a point). */
   usbCommand(c: string): void {
-    if (this.link !== 'usb') return
-    void this.usb?.send(c)
+    if (!this.isFw) return
+    void this.wire?.send(c)
     this.log.unshift({ at: Date.now(), cmd: 'device', arg: c, ok: true, note: c })
     this.emit()
   }
 
-  async connectUsb(): Promise<void> {
-    this.error = ''
-    if (!serialSupported) { this.error = 'unsupported'; this.emit(); return }
-    this.connecting = true
-    this.emit()
-    const link = new SerialLink({
+  private handlers(): WireHandlers {
+    return {
       onReading: (gf, dmv) => {
         this.dmv = dmv
         this.uncalibrated = gf === null
@@ -84,19 +87,51 @@ class Device {
         this.log = this.log.slice(0, 60)
         const head = line.match(/head[=:]\s*(\w+)/i)
         if (head) { db.device.head = /vib/i.test(head[1]) ? 'vibration' : 'pressure'; save() }
+        this.lineListeners.forEach((fn) => fn(line))
         this.emit()
       },
       onClose: () => this.onDisconnected(),
-    })
+    }
+  }
+
+  async connectUsb(): Promise<void> {
+    this.error = ''
+    if (!serialSupported) { this.error = 'unsupported'; this.emit(); return }
+    this.connecting = true
+    this.emit()
+    const link = new SerialLink(this.handlers())
     try {
       await link.open()
-      this.usb = link
+      this.wire = link
       this.link = 'usb'
       db.device.name = 'SoleSense (USB)'
       db.device.firmware = 'solesense_pressure (bench)'
       save()
     } catch {
       this.error = 'failed'
+    } finally {
+      this.connecting = false
+      this.emit()
+    }
+  }
+
+  /** Bluetooth Low Energy to firmware v0.3+ (Nordic UART service). */
+  async connectBle(): Promise<void> {
+    this.error = ''
+    if (!bleSupported) { this.error = 'unsupported'; this.emit(); return }
+    this.connecting = true
+    this.emit()
+    const link = new BleLink(this.handlers())
+    try {
+      await link.open()
+      this.wire = link
+      this.link = 'ble'
+      db.device.name = `${link.name} (Bluetooth)`
+      db.device.firmware = 'solesense_pressure (bench)'
+      save()
+    } catch {
+      this.error = 'failed'
+      void link.close()
     } finally {
       this.connecting = false
       this.emit()
@@ -167,40 +202,9 @@ class Device {
     return db.tests.length
   }
 
-  async connectBle(): Promise<void> {
-    this.error = ''
-    if (!bleSupported) { this.error = 'unsupported'; this.emit(); return }
-    this.connecting = true
-    this.emit()
-    try {
-      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SERVICE] }] })
-      dev.addEventListener('gattserverdisconnected', this.onDisconnected)
-      this.gatt = await dev.gatt!.connect()
-      const ch = await (await this.gatt.getPrimaryService(BLE_SERVICE)).getCharacteristic(BLE_FORCE_CHAR)
-      ch.addEventListener('characteristicvaluechanged', this.onForce)
-      await ch.startNotifications()
-      this.link = 'ble'
-      db.device.name = dev.name || 'SoleSense'
-      save()
-    } catch {
-      this.error = 'failed'
-      this.onDisconnected()
-    } finally {
-      this.connecting = false
-      this.emit()
-    }
-  }
+  disconnect(): void { void this.wire?.close(); this.onDisconnected() }
 
-  disconnect(): void { this.gatt?.disconnect(); void this.usb?.close(); this.onDisconnected() }
-
-  private onForce = (e: Event) => {
-    const v = (e.target as BluetoothRemoteGATTCharacteristic).value
-    if (!v || v.byteLength < 4) return
-    const gf = v.getFloat32(0, true)
-    if (Number.isFinite(gf)) { this.force = Math.max(0, gf); this.emit() }
-  }
-
-  private onDisconnected = () => { this.gatt = null; this.usb = null; this.link = 'sim'; this.force = 0; this.uncalibrated = false; this.emit() }
+  private onDisconnected = () => { this.wire = null; this.link = 'sim'; this.force = 0; this.uncalibrated = false; this.emit() }
 }
 
 export const device = new Device()

@@ -7,6 +7,7 @@ import { alertsView, dashView, patientFormView, patientView, patientsView } from
 import { resultView, testView } from './views/test'
 import { homeHistoryView, homeView, meView } from './views/home'
 import { deviceView } from './views/device'
+import { calibrateView } from './views/calibrate'
 import { go, myAlerts } from './nav'
 
 export type Cleanup = void | (() => void)
@@ -37,6 +38,7 @@ const routes: Route[] = [
   { re: /^\/test\/([\w-]+)$/, view: testView, role: 'any', tab: 'test' },
   { re: /^\/r\/([\w-]+)$/, view: resultView, role: 'any', tab: 'history' },
   { re: /^\/device$/, view: deviceView, role: 'any', tab: 'device' },
+  { re: /^\/calibrate$/, view: calibrateView, role: 'any', tab: 'device' },
   { re: /^\/home$/, view: homeView, role: 'home', tab: 'home' },
   { re: /^\/history$/, view: homeHistoryView, role: 'home', tab: 'history' },
   { re: /^\/me$/, view: meView, role: 'home', tab: 'me' },

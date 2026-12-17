@@ -1,9 +1,15 @@
-// SoleSense pressure-head firmware, v0.2 (bench UI)
+// SoleSense pressure-head firmware, v0.3 (bench UI + Bluetooth)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
 // shows/logs the result. Board: ESP32-WROOM-32 dev board ("ESP32 Dev Module").
 // Pin map: hardware/docs/WIRING_AND_CALIBRATION.md.
+//
+// v0.3 adds Bluetooth Low Energy (BLE). The unit advertises as "SoleSense" with
+// the Nordic UART service (6E400001-B5A3-F393-E0A9-E50E24DCCA9E). Everything the
+// USB serial port prints is also sent over BLE, and the same one-letter
+// commands work over both, so the web app can run the calibration from the
+// laptop. New command: P <gf> replaces a point instead of averaging into it.
 //
 // CAL_FIRST_MODE (below) makes the unit start in a guided calibration: wait
 // for 1 gf, press onto the balance, click to record, "Happy with this?", then
@@ -35,6 +41,10 @@
 #include <Preferences.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
 #include <math.h>
 
 // ---------- Pins (reference wiring) ----------
@@ -80,8 +90,9 @@ constexpr int MAX_POINTS = 16;
 // written for this unit draw only in rows UI_TOP..63, and keep 2 px side margins.
 constexpr int UI_TOP = 16;
 
-// true = at power-on go straight into the guided calibration (1, 10, 75 gf).
-constexpr bool CAL_FIRST_MODE = true;
+// true = at power-on go straight into the on-device guided calibration (1, 10, 75 gf).
+// It is also in the settings menu (hold the button 3 s, Calibrate).
+constexpr bool CAL_FIRST_MODE = false;
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 bool haveOled = false;
@@ -113,6 +124,86 @@ struct Stats { float mean, sd, minv, maxv; int n; };
 struct Reading { Head head; float dmv; float gf; bool over; bool railed; };
 
 enum BtnEvent { BTN_NONE, BTN_SHORT, BTN_MEDIUM, BTN_LONG };
+
+// ---------------------------------------------------------------- Bluetooth
+// Nordic UART service: the app writes commands to RX and gets text on TX.
+#define BLE_SERVICE_UUID "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+#define BLE_RX_UUID      "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+#define BLE_TX_UUID      "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+
+BLECharacteristic *bleTx = nullptr;
+volatile bool bleConnected = false;
+volatile bool bleNeedAdvertise = false;
+constexpr size_t BLE_CHUNK = 20;          // fits the default 23-byte BLE packet
+constexpr int RX_N = 256;
+volatile char rxRing[RX_N];
+volatile int rxHead = 0, rxTail = 0;
+
+// Text out: always to USB serial, and to BLE when an app is connected.
+// Lines are sent whole, in chunks of 20 bytes.
+class LinkOut : public Print {
+ public:
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t *b, size_t n) override {
+    Serial.write(b, n);
+    if (bleConnected && bleTx) {
+      for (size_t i = 0; i < n; i++) {
+        if (b[i] == '\r') continue;
+        line_ += (char)b[i];
+        if (b[i] == '\n' || line_.length() >= 200) flush();
+      }
+    } else {
+      line_ = "";
+    }
+    return n;
+  }
+ private:
+  String line_;
+  void flush() {
+    size_t pos = 0, len = line_.length();
+    while (pos < len) {
+      size_t m = min(BLE_CHUNK, len - pos);
+      bleTx->setValue((uint8_t *)line_.c_str() + pos, m);
+      bleTx->notify();
+      pos += m;
+      if (pos < len) delay(4);            // let a long message drain
+    }
+    line_ = "";
+  }
+} Link;
+
+class BleServerCb : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override { bleConnected = true; }
+  void onDisconnect(BLEServer *) override { bleConnected = false; bleNeedAdvertise = true; }
+};
+
+class BleRxCb : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    String v = c->getValue();
+    for (size_t i = 0; i < v.length(); i++) {
+      int next = (rxHead + 1) % RX_N;
+      if (next == rxTail) break;           // full: drop
+      rxRing[rxHead] = v[i];
+      rxHead = next;
+    }
+  }
+};
+
+void startBle() {
+  BLEDevice::init("SoleSense");
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new BleServerCb());
+  BLEService *svc = server->createService(BLE_SERVICE_UUID);
+  bleTx = svc->createCharacteristic(BLE_TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  bleTx->addDescriptor(new BLE2902());
+  BLECharacteristic *rx = svc->createCharacteristic(BLE_RX_UUID, BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  rx->setCallbacks(new BleRxCb());
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SERVICE_UUID);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+}
 
 typedef void (*BusyDraw)(const char *label, float frac);
 void drawBusy(const char *label, float frac);
@@ -220,7 +311,7 @@ void addPoint(float gf, float dmv) {
       return;
     }
   }
-  if (cal.n >= MAX_POINTS) { Serial.println("# table full"); return; }
+  if (cal.n >= MAX_POINTS) { Link.println("# table full"); return; }
   int i = cal.n++;
   while (i > 0 && cal.gf[i - 1] > gf) {  // keep sorted by gf
     cal.gf[i] = cal.gf[i - 1]; cal.dmv[i] = cal.dmv[i - 1]; cal.count[i] = cal.count[i - 1];
@@ -236,7 +327,7 @@ void saveCal() {
   prefs.putBytes("gf", cal.gf, sizeof(cal.gf));
   prefs.putBytes("cnt", cal.count, sizeof(cal.count));
   prefs.end();
-  Serial.printf("# saved %d points to flash\n", cal.n);
+  Link.printf("# saved %d points to flash\n", cal.n);
 }
 
 void loadCal() {
@@ -252,39 +343,39 @@ void loadCal() {
 
 void listCal() {
   int dir = calDirection();
-  Serial.printf("# tare %.1f mV, %d points, %s\n", tareMv, cal.n,
+  Link.printf("# tare %.1f mV, %d points, %s\n", tareMv, cal.n,
                 cal.n == 0 ? "uncalibrated" : dir == 0 ? "NOT MONOTONIC - fix before use"
                 : dir > 0 ? "mV rises with force" : "mV falls with force");
-  Serial.println("#   gf      dmV   samples");
+  Link.println("#   gf      dmV   samples");
   for (int i = 0; i < cal.n; i++)
-    Serial.printf("# %6.2f  %+8.2f  %d\n", cal.gf[i], cal.dmv[i], cal.count[i]);
+    Link.printf("# %6.2f  %+8.2f  %d\n", cal.gf[i], cal.dmv[i], cal.count[i]);
 }
 
 void doTare() {
   Stats s = averageFor(AVERAGE_MS, "ZERO");
   tareMv = s.mean;
-  Serial.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  Link.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
 }
 
 // -------------------------------------------------------------- SD logging
 void startLog() {
-  if (!haveSd) { Serial.println("# no SD card"); return; }
+  if (!haveSd) { Link.println("# no SD card"); return; }
   char name[20];
   for (int i = 1; i < 10000; i++) {
     snprintf(name, sizeof(name), "/ss_%04d.csv", i);
     if (!SD.exists(name)) break;
   }
   logFile = SD.open(name, FILE_WRITE);
-  if (!logFile) { Serial.println("# could not open log file"); return; }
+  if (!logFile) { Link.println("# could not open log file"); return; }
   logFile.printf("# tare_mV=%.2f cal_points=%d\n", tareMv, cal.n);
   for (int i = 0; i < cal.n; i++) logFile.printf("# cal gf=%.3f dmV=%.3f n=%d\n", cal.gf[i], cal.dmv[i], cal.count[i]);
   logFile.println("ms,hall_mV,delta_mV,gf,flag");
   logging = true;
-  Serial.printf("# logging to %s\n", name);
+  Link.printf("# logging to %s\n", name);
 }
 
 void stopLog() {
-  if (logging) { logFile.close(); logging = false; Serial.println("# log closed"); }
+  if (logging) { logFile.close(); logging = false; Link.println("# log closed"); }
 }
 
 // ------------------------------------------------------------------ button
@@ -318,9 +409,10 @@ void swallowButton() {
 }
 
 // ----------------------------------------------------------------- display
-// The 128x64 module is single colour. If yours is the yellow/blue type, the
-// top 16 rows are yellow: the logo mark is drawn there on purpose.
+// The 128x64 module is single colour. This unit's case hides the top rows, so
+// everything is drawn from row UI_TOP down.
 constexpr int LOGO_X0 = 14, LOGO_X1 = 114, LOGO_STEP = 5;  // 20 intervals
+constexpr int MARK_Y = UI_TOP + 1;                          // mark spans rows 17-32
 
 float easeOut(float x) { x = constrain(x, 0.0f, 1.0f); return 1 - (1 - x) * (1 - x); }
 
@@ -328,13 +420,13 @@ float easeOut(float x) { x = constrain(x, 0.0f, 1.0f); return 1 - (1 - x) * (1 -
 // marker that reads along it. ticks = how many scale ticks are drawn.
 void drawMark(float lineFrac, int ticks, int markerX) {
   int len = (int)((LOGO_X1 - LOGO_X0) * lineFrac);
-  oled.fillRect(LOGO_X0, 6, len + 1, 2, SSD1306_WHITE);
-  if (lineFrac < 1) oled.fillCircle(LOGO_X0 + len, 6, 2, SSD1306_WHITE);  // the tip leading the line
+  oled.fillRect(LOGO_X0, MARK_Y + 6, len + 1, 2, SSD1306_WHITE);
+  if (lineFrac < 1) oled.fillCircle(LOGO_X0 + len, MARK_Y + 6, 2, SSD1306_WHITE);  // the tip leading the line
   for (int i = 0; i <= 20 && i < ticks; i++) {
     int x = LOGO_X0 + i * LOGO_STEP;
-    oled.drawFastVLine(x, 9, (i % 5 == 0) ? 7 : 4, SSD1306_WHITE);
+    oled.drawFastVLine(x, MARK_Y + 9, (i % 5 == 0) ? 7 : 4, SSD1306_WHITE);
   }
-  if (markerX >= 0) oled.fillTriangle(markerX - 3, 0, markerX + 3, 0, markerX, 4, SSD1306_WHITE);
+  if (markerX >= 0) oled.fillTriangle(markerX - 3, MARK_Y, markerX + 3, MARK_Y, markerX, MARK_Y + 4, SSD1306_WHITE);
 }
 
 void drawSplash(uint32_t t) {
@@ -354,13 +446,13 @@ void drawSplash(uint32_t t) {
   int chars = t < 1500 ? 0 : min((int)strlen(name), (int)((t - 1500) / 90) + 1);
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(2);
-  oled.setCursor(10, 22);
+  oled.setCursor(10, 37);
   for (int i = 0; i < chars; i++) oled.print(name[i]);
 
   const char *tag = "foot sensation tester";
   int tc = t < 2500 ? 0 : min((int)strlen(tag), (int)((t - 2500) / 25) + 1);
   oled.setTextSize(1);
-  oled.setCursor(1, 44);
+  oled.setCursor(2, 55);
   for (int i = 0; i < tc; i++) oled.print(tag[i]);
   oled.display();
 }
@@ -450,7 +542,7 @@ void drawHome(const Reading &r) {
   else if (cal.n == 0) oled.print("UNCALIBRATED");
   else if (calDirection() == 0) oled.print("CAL INVALID");
   else oled.print("SoleSense");
-  if (logging) rightStr(UI_TOP + 1, "LOG");
+  rightStr(UI_TOP + 1, bleConnected ? (logging ? "BT LOG" : "BT") : (logging ? "LOG" : ""));
   drawBigValue(r, 27);
   drawGauge(54, r.gf, 0);
   oled.display();
@@ -473,10 +565,11 @@ void showText(const char *l1, const char *l2, const char *l3, uint32_t ms) {
 
 // ---------------------------------------------------------------- commands
 void printHelp() {
-  Serial.println(
+  Link.println(
     "# SoleSense pressure head - commands\n"
     "#   t        tare (no load, hold still 2 s)\n"
     "#   p <gf>   add calibration point at the load now on the balance, e.g. p 10\n"
+    "#   P <gf>   same, but replaces an earlier point at that load\n"
     "#   l        list calibration table      d  delete last-added gf point\n"
     "#   x        clear table                 w  save table to flash\n"
     "#   n        5 s noise test at current load\n"
@@ -489,11 +582,11 @@ void printStatus() {
   float d = filtMv - tareMv;
   bool over;
   float gf = forceFromDelta(d, &over);
-  Serial.printf("# head=%s hall=%.1f mV tare=%.1f delta=%+.2f mV gf=%.2f%s oled=%d sd=%d log=%d\n",
+  Link.printf("# head=%s hall=%.1f mV tare=%.1f delta=%+.2f mV gf=%.2f%s oled=%d sd=%d log=%d\n",
                 headName(detectHead(filtMv)), filtMv, tareMv, d, gf, over ? " OVER" : "",
                 haveOled, haveSd, logging);
   if (filtMv < ADC_GOOD_MIN_MV || filtMv > ADC_GOOD_MAX_MV)
-    Serial.println("# WARNING: outside the ESP32 ADC's accurate window (150-2450 mV)");
+    Link.println("# WARNING: outside the ESP32 ADC's accurate window (150-2450 mV)");
 }
 
 void handleCommand(char *line) {
@@ -503,26 +596,43 @@ void handleCommand(char *line) {
   switch (c) {
     case 't': doTare(); break;
     case 'p': {
-      if (arg <= 0) { Serial.println("# usage: p <gf>, gf > 0 (tare is the 0 point)"); break; }
+      if (arg <= 0) { Link.println("# usage: p <gf>, gf > 0 (tare is the 0 point)"); break; }
       char label[16]; snprintf(label, sizeof(label), "%.1f gf", arg);
       Stats s = averageFor(AVERAGE_MS, label);
       float d = s.mean - tareMv;
       addPoint(arg, d);
-      Serial.printf("# point %.2f gf -> %+.2f mV (sd %.2f). Type w to save.\n", arg, d, s.sd);
-      if (cal.n > 0 && calDirection() == 0) Serial.println("# WARNING: table not monotonic; check for stop contact or drift");
+      Link.printf("# point %.2f gf -> %+.2f mV (sd %.2f). Type w to save.\n", arg, d, s.sd);
+      if (cal.n > 0 && calDirection() == 0) Link.println("# WARNING: table not monotonic; check for stop contact or drift");
+      break;
+    }
+    case 'P': {
+      if (arg <= 0) { Link.println("# usage: P <gf>, gf > 0"); break; }
+      char label[16]; snprintf(label, sizeof(label), "%.0f gf", arg);
+      Stats s = averageFor(AVERAGE_MS, label);
+      float d = s.mean - tareMv;
+      for (int i = 0; i < cal.n; i++) {          // drop an earlier point at this load
+        if (fabsf(cal.gf[i] - arg) < 0.001f) {
+          for (int j = i; j < cal.n - 1; j++) { cal.gf[j] = cal.gf[j + 1]; cal.dmv[j] = cal.dmv[j + 1]; cal.count[j] = cal.count[j + 1]; }
+          cal.n--;
+          break;
+        }
+      }
+      addPoint(arg, d);
+      Link.printf("# point %.2f gf -> %+.2f mV (sd %.2f). Type w to save.\n", arg, d, s.sd);
+      showText("RECORDED", label, "", 900);
       break;
     }
     case 'l': listCal(); break;
-    case 'd': if (cal.n) { cal.n--; Serial.println("# removed highest-gf point"); } break;
-    case 'x': cal.n = 0; Serial.println("# table cleared (w to save)"); break;
+    case 'd': if (cal.n) { cal.n--; Link.println("# removed highest-gf point"); } break;
+    case 'x': cal.n = 0; Link.println("# table cleared (w to save)"); break;
     case 'w': saveCal(); break;
     case 'n': {
       Stats s = averageFor(5000, "NOISE");
       bool o;
       float g1 = forceFromDelta(s.mean - tareMv, &o), g2 = forceFromDelta(s.mean - tareMv + s.sd, &o);
-      Serial.printf("# noise: mean %.2f mV, sd %.3f mV, p-p %.2f mV over %d samples", s.mean, s.sd, s.maxv - s.minv, s.n);
-      if (!isnan(g1)) Serial.printf(" = about %.2f gf sd", fabsf(g2 - g1));
-      Serial.println();
+      Link.printf("# noise: mean %.2f mV, sd %.3f mV, p-p %.2f mV over %d samples", s.mean, s.sd, s.maxv - s.minv, s.n);
+      if (!isnan(g1)) Link.printf(" = about %.2f gf sd", fabsf(g2 - g1));
+      Link.println();
       break;
     }
     case 's': printStatus(); break;
@@ -530,20 +640,26 @@ void handleCommand(char *line) {
     case 'g': logging ? stopLog() : startLog(); break;
     case 'h': case '?': printHelp(); break;
     case 0: break;
-    default: Serial.println("# unknown command, h for help");
+    default: Link.println("# unknown command, h for help");
+  }
+}
+
+void feedCommandChar(char ch) {
+  static char buf[32];
+  static int len = 0;
+  if (ch == '\n' || ch == '\r') {
+    if (len) { buf[len] = 0; handleCommand(buf); len = 0; }
+  } else if (len < (int)sizeof(buf) - 1) {
+    buf[len++] = ch;
   }
 }
 
 void pollSerial() {
-  static char buf[32];
-  static int len = 0;
-  while (Serial.available()) {
-    char ch = Serial.read();
-    if (ch == '\n' || ch == '\r') {
-      if (len) { buf[len] = 0; handleCommand(buf); len = 0; }
-    } else if (len < (int)sizeof(buf) - 1) {
-      buf[len++] = ch;
-    }
+  while (Serial.available()) feedCommandChar(Serial.read());
+  while (rxTail != rxHead) {
+    char ch = rxRing[rxTail];
+    rxTail = (rxTail + 1) % RX_N;
+    feedCommandChar(ch);
   }
 }
 
@@ -552,14 +668,15 @@ void background() {
   static uint32_t nextSample = 0, nextReport = 0;
   uint32_t now = millis();
   pollSerial();
+  if (bleNeedAdvertise) { bleNeedAdvertise = false; delay(300); BLEDevice::startAdvertising(); }
   if ((int32_t)(now - nextSample) >= 0) { nextSample = now + SAMPLE_MS; updateFilter(); }
   if ((int32_t)(now - nextReport) >= 0) {
     nextReport = now + REPORT_MS;
     Reading r = readNow();
     float d = r.dmv, gf = r.gf;
     if (streaming) {
-      if (isnan(gf)) Serial.printf("dmV:%.2f\n", d);
-      else Serial.printf("dmV:%.2f,gf:%.2f\n", d, gf);
+      if (isnan(gf)) Link.printf("dmV:%.2f\n", d);
+      else Link.printf("dmV:%.2f,gf:%.2f\n", d, gf);
     }
     if (logging) {
       const char *flag = r.railed ? "ADC_RAIL" : r.over ? "OVER" : r.head != HEAD_PRESSURE ? "NO_HEAD" : "";
@@ -615,7 +732,7 @@ void runGuidedCal() {
   uint32_t nextDraw = 0;
   float history[10] = {0}; int hi = 0;
   swallowButton();
-  Serial.println("# guided calibration: 1, 10, 75 gf");
+  Link.println("# guided calibration: 1, 10, 75 gf");
   for (int k = 0; k < N_TARGETS; ) {
     float target = TARGETS_GF[k];
     // ---- wait for the load, then record on click
@@ -639,7 +756,7 @@ void runGuidedCal() {
     averageFor(600, label);
     Stats s = averageFor(AVERAGE_MS, label);
     float d = s.mean - tareMv;
-    Serial.printf("# CAL_POINT %.2f gf -> %+.2f mV (sd %.3f)\n", target, d, s.sd);
+    Link.printf("# CAL_POINT %.2f gf -> %+.2f mV (sd %.3f)\n", target, d, s.sd);
     swallowButton();
     if (fabsf(d) < 0.25f) {
       showText("NO LOAD", "no change seen", "press harder, retry", 2500);
@@ -656,7 +773,7 @@ void runGuidedCal() {
       if ((int32_t)(millis() - nextDraw) >= 0) { nextDraw = millis() + DISPLAY_MS; drawGuidedReview(target, d, sel); }
     }
     swallowButton();
-    if (sel == 1) { Serial.println("# redo"); continue; }
+    if (sel == 1) { Link.println("# redo"); continue; }
     // ---- yes: keep it
     Calibration backup = cal;
     if (first) cal.n = 0;
@@ -668,7 +785,7 @@ void runGuidedCal() {
     }
     first = false;
     saveCal();
-    Serial.printf("# CAL_SAVED %.2f gf\n", target);
+    Link.printf("# CAL_SAVED %.2f gf\n", target);
     k++;
     // ---- saved: wait for a click so the screen can be read
     char nxt[24];
@@ -693,7 +810,7 @@ void runGuidedCal() {
     }
     swallowButton();
   }
-  Serial.println("# guided calibration done");
+  Link.println("# guided calibration done");
   listCal();
 }
 
@@ -708,15 +825,15 @@ void runTest() {
   uint32_t reachedAt = 0, nextDraw = 0;
   bool reached = false;
   swallowButton();
-  Serial.println("# test start");
+  Link.println("# test start");
   while (trial < N_TARGETS) {
     background();
     float target = TARGETS_GF[trial];
     Reading r = readNow();
     BtnEvent ev = pollButton();
-    if (ev == BTN_MEDIUM || ev == BTN_LONG) { Serial.println("# test stopped"); return; }
+    if (ev == BTN_MEDIUM || ev == BTN_LONG) { Link.println("# test stopped"); return; }
     if (ev == BTN_SHORT) {
-      Serial.printf("# test trial %d target %.0f gf %s\n", trial + 1, target, reached ? "reached" : "skipped");
+      Link.printf("# test trial %d target %.0f gf %s\n", trial + 1, target, reached ? "reached" : "skipped");
       trial++; reached = false; reachedAt = 0;
       continue;
     }
@@ -725,7 +842,7 @@ void runTest() {
       if (!reachedAt) reachedAt = millis();
       if (millis() - reachedAt > 300) {
         reached = true;
-        Serial.printf("# test trial %d reached %.1f gf (target %.0f)\n", trial + 1, r.gf, target);
+        Link.printf("# test trial %d reached %.1f gf (target %.0f)\n", trial + 1, r.gf, target);
       }
     }
     if (!atTarget && !reached) reachedAt = 0;
@@ -735,118 +852,19 @@ void runTest() {
       oled.clearDisplay();
       oled.setTextColor(SSD1306_WHITE);
       oled.setTextSize(1);
-      oled.setCursor(0, 0); oled.printf("TEST %d/%d", trial + 1, N_TARGETS);
-      rightText(0, "to %.0f gf", target);
-      drawBigValue(r, 12);
-      drawGauge(42, r.gf, target);
-      oled.setTextSize(1);
-      oled.setCursor(0, 56);
-      if (r.head != HEAD_PRESSURE) oled.print("no pressure head");
-      else if (reached) oled.print("REACHED  click:next");
-      else oled.print("press to the target");
+      oled.setCursor(2, UI_TOP + 1); oled.printf("TEST %d/%d", trial + 1, N_TARGETS);
+      char tg[16];
+      if (r.head != HEAD_PRESSURE) snprintf(tg, sizeof(tg), "no head");
+      else if (reached) snprintf(tg, sizeof(tg), "REACHED");
+      else snprintf(tg, sizeof(tg), "to %.0f gf", target);
+      rightStr(UI_TOP + 1, tg);
+      drawBigValue(r, 27);
+      drawGauge(54, r.gf, target);
       oled.display();
     }
   }
-  Serial.println("# test done");
+  Link.println("# test done");
   showText("DONE", "all loads tested", "", 1500);
-}
-
-// ------------------------------------------------------------- calibration
-// Walk through 1, 10 and 75 gf. Press the head onto the balance until it reads
-// the target, then click the button to record the point.
-void runCalibration() {
-  Calibration backup = cal;
-  uint32_t nextDraw = 0;
-
-  // Step 0: zero with the tip free.
-  swallowButton();
-  while (true) {
-    background();
-    BtnEvent ev = pollButton();
-    if (ev == BTN_LONG) return;
-    if (ev == BTN_SHORT) break;
-    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
-      nextDraw = millis() + DISPLAY_MS;
-      oled.clearDisplay();
-      oled.setTextColor(SSD1306_WHITE);
-      oled.setTextSize(2); oled.setCursor(0, 0); oled.print("CALIBRATE");
-      oled.setTextSize(1);
-      oled.setCursor(0, 22); oled.print("1. Keep the tip free");
-      oled.setCursor(0, 34); oled.print("2. Click to zero it");
-      oled.setCursor(0, 46); oled.print("Hold 3 s: cancel");
-      oled.display();
-    }
-  }
-  doTare();
-  swallowButton();
-  cal.n = 0;
-  Serial.println("# calibration start");
-
-  for (int k = 0; k < N_TARGETS; k++) {
-    float target = TARGETS_GF[k];
-    bool done = false;
-    while (!done) {
-      background();
-      Reading r = readNow();
-      BtnEvent ev = pollButton();
-      if (ev == BTN_LONG) { cal = backup; Serial.println("# calibration cancelled"); return; }
-      if (ev == BTN_MEDIUM) { done = true; continue; }   // skip this load
-      if (ev == BTN_SHORT) {
-        char label[16]; snprintf(label, sizeof(label), "%.0f gf", target);
-        averageFor(700, label);                           // let the click's jolt settle
-        Stats s = averageFor(AVERAGE_MS, label);
-        float d = s.mean - tareMv;
-        addPoint(target, d);
-        Serial.printf("# point %.2f gf -> %+.2f mV (sd %.2f)\n", target, d, s.sd);
-        swallowButton();
-        done = true;
-        continue;
-      }
-      if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
-        nextDraw = millis() + DISPLAY_MS;
-        oled.clearDisplay();
-        oled.setTextColor(SSD1306_WHITE);
-        oled.setTextSize(1);
-        oled.setCursor(0, 0); oled.printf("CAL %d/%d", k + 1, N_TARGETS);
-        rightText(0, "to %.0f gf", target);
-        oled.setTextSize(3);
-        oled.setCursor(0, 12); oled.printf("%+.1f", r.dmv);
-        oled.setTextSize(2); oled.setCursor(100, 19); oled.print("mV");
-        oled.setTextSize(1);
-        oled.setCursor(0, 42); oled.print("Press to scale value");
-        oled.setCursor(0, 56); oled.print("click:save hold:skip");
-        oled.display();
-      }
-    }
-  }
-
-  if (cal.n == 0) { cal = backup; showText("NO POINTS", "nothing was saved", "", 2000); return; }
-  if (calDirection() == 0) {
-    cal = backup;
-    showText("CHECK", "readings not rising", "with load: try again", 3000);
-    return;
-  }
-  // Confirm: click = discard, hold 1 s = save.
-  swallowButton();
-  while (true) {
-    background();
-    BtnEvent ev = pollButton();
-    if (ev == BTN_SHORT || ev == BTN_LONG) { cal = backup; Serial.println("# calibration discarded"); return; }
-    if (ev == BTN_MEDIUM) { saveCal(); showText("SAVED", "calibration stored", "in the device", 1800); return; }
-    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
-      nextDraw = millis() + DISPLAY_MS;
-      oled.clearDisplay();
-      oled.setTextColor(SSD1306_WHITE);
-      oled.setTextSize(2); oled.setCursor(0, 0); oled.printf("SAVE %d?", cal.n);
-      oled.setTextSize(1);
-      for (int i = 0; i < cal.n && i < 3; i++) {
-        oled.setCursor(0, 20 + i * 10);
-        oled.printf("%5.1f gf  %+7.1f mV", cal.gf[i], cal.dmv[i]);
-      }
-      oled.setCursor(0, 56); oled.print("hold1s:save click:no");
-      oled.display();
-    }
-  }
 }
 
 // -------------------------------------------------------------------- menu
@@ -865,11 +883,11 @@ bool confirmClear() {
       nextDraw = millis() + DISPLAY_MS;
       oled.clearDisplay();
       oled.setTextColor(SSD1306_WHITE);
-      oled.setTextSize(2); oled.setCursor(0, 4); oled.print("CLEAR ALL?");
+      oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print("CLEAR ALL?");
       oled.setTextSize(1);
-      oled.setCursor(0, 30); oled.print("Points are removed");
-      oled.setCursor(0, 40); oled.print("until you save");
-      oled.setCursor(0, 56); oled.print("hold1s:clear click:no");
+      oled.setCursor(2, 38); oled.print("Points are removed");
+      oled.setCursor(2, 47); oled.print("until you save");
+      oled.setCursor(2, 56); oled.print("hold1s:clear click:no");
       oled.display();
     }
   }
@@ -886,13 +904,13 @@ void showPoints() {
       oled.clearDisplay();
       oled.setTextColor(SSD1306_WHITE);
       oled.setTextSize(1);
-      oled.setCursor(0, 0); oled.printf("POINTS %d  zero %.0fmV", cal.n, tareMv);
-      if (cal.n == 0) { oled.setCursor(0, 20); oled.print("none yet"); }
-      for (int i = 0; i < cal.n && i < 5; i++) {
-        oled.setCursor(0, 12 + i * 9);
+      oled.setCursor(2, UI_TOP + 1); oled.printf("POINTS %d", cal.n);
+      if (cal.n == 0) { oled.setCursor(2, 30); oled.print("none yet"); }
+      for (int i = 0; i < cal.n && i < 4; i++) {
+        oled.setCursor(2, 26 + i * 9);
         oled.printf("%5.1f gf %+7.2f mV", cal.gf[i], cal.dmv[i]);
       }
-      oled.setCursor(0, 56); oled.print("click: back");
+      oled.setCursor(2, 56); oled.print("click: back");
       oled.display();
     }
   }
@@ -908,7 +926,7 @@ void runMenu() {
     if (ev == BTN_SHORT) sel = (sel + 1) % N_MENU;
     if (ev == BTN_MEDIUM || ev == BTN_LONG) {
       switch (sel) {
-        case 0: runCalibration(); break;
+        case 0: runGuidedCal(); break;
         case 1: doTare(); break;
         case 2: {
           Stats s = averageFor(5000, "NOISE");
@@ -922,7 +940,7 @@ void runMenu() {
         }
         case 3: logging ? stopLog() : startLog(); break;
         case 4: showPoints(); break;
-        case 5: if (confirmClear()) { cal.n = 0; Serial.println("# table cleared (save from Calibrate to keep)"); } break;
+        case 5: if (confirmClear()) { cal.n = 0; Link.println("# table cleared (save from Calibrate to keep)"); } break;
         case 6: swallowButton(); return;
       }
       swallowButton();
@@ -932,22 +950,20 @@ void runMenu() {
       nextDraw = millis() + DISPLAY_MS;
       oled.clearDisplay();
       oled.setTextColor(SSD1306_WHITE);
-      oled.setTextSize(1);
-      oled.setCursor(0, 0); oled.print("SETTINGS");
-      oled.setCursor(84, 0); oled.printf("%d/%d", sel + 1, N_MENU);
-      oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
       int top = constrain(sel - 1, 0, N_MENU - 4);
       for (int row = 0; row < 4; row++) {
-        int i = top + row, y = 12 + row * 10;
+        int i = top + row, y = UI_TOP + 2 + row * 9;
         bool on = (i == sel);
-        if (on) oled.fillRect(0, y - 1, 128, 10, SSD1306_WHITE);
+        if (on) oled.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
         oled.setTextColor(on ? SSD1306_BLACK : SSD1306_WHITE);
+        oled.setTextSize(1);
         oled.setCursor(4, y);
         oled.print(MENU_ITEMS[i]);
-        if (i == 3) { oled.setCursor(98, y); oled.print(logging ? "ON" : "off"); }
+        if (i == 3) rightStr(y, logging ? "ON" : "off");
       }
       oled.setTextColor(SSD1306_WHITE);
-      drawHint("click:next hold1s:ok", nullptr, 1);
+      oled.setTextSize(1);
+      oled.setCursor(2, 56); oled.print("click:next hold1s:ok");
       oled.display();
     }
   }
@@ -963,17 +979,19 @@ void setup() {
 
   Serial.begin(115200);
   delay(200);
-  Serial.println("\n# SoleSense pressure-head firmware v0.2");
+  Link.println("\n# SoleSense pressure-head firmware v0.3");
 
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.beginTransmission(0x3C);
   if (Wire.endTransmission() == 0 && oled.begin(SSD1306_SWITCHCAPVCC, 0x3C)) haveOled = true;
-  Serial.printf("# OLED %s\n", haveOled ? "found" : "not found (continuing without it)");
+  Link.printf("# OLED %s\n", haveOled ? "found" : "not found (continuing without it)");
 
   haveSd = SD.begin(PIN_SD_CS);
-  Serial.printf("# microSD %s\n", haveSd ? "found" : "not found (continuing without it)");
+  Link.printf("# microSD %s\n", haveSd ? "found" : "not found (continuing without it)");
 
   loadCal();
+  startBle();
+  Link.println("# Bluetooth: advertising as SoleSense");
 
   // Welcome animation. The sensor settles while it plays.
   uint32_t t0 = millis(), nextFrame = t0;
@@ -984,11 +1002,11 @@ void setup() {
   for (int i = 0; i < 50; i++) { updateFilter(); delay(SAMPLE_MS); }
 
   Head h = detectHead(filtMv);
-  Serial.printf("# head: %s (%.0f mV)\n", headName(h), filtMv);
+  Link.printf("# head: %s (%.0f mV)\n", headName(h), filtMv);
   // Boot tare under the logo: keep the tip unloaded at power-on.
   Stats s = averageFor(AVERAGE_MS, "ZERO", CAL_FIRST_MODE ? drawBusy : drawBootBar);
   tareMv = s.mean;
-  Serial.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  Link.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
   listCal();
   printHelp();
   swallowButton();

@@ -22,12 +22,12 @@ export function deviceView(el: HTMLElement): () => void {
               </div>
             </div>
             ${on ? '' : `<p class="banner" style="margin-top:16px">${tx('device.simHelp')}</p><p class="muted" style="margin-top:10px;font-size:15px">${device.usbSupported ? tx('device.usbHelp') : tx('device.usbNo')} ${tx('device.wifiSoon')}</p>`}
-            ${device.link === 'usb' && device.uncalibrated ? `<p class="banner banner--bad" style="margin-top:16px">${tx('device.uncal')}</p>` : ''}
+            ${device.isFw && device.uncalibrated ? `<p class="banner banner--bad" style="margin-top:16px">${tx('device.uncal')}</p>` : ''}
             ${device.error === 'failed' ? `<p class="muted" style="margin-top:10px">${tx('test.bleFail')}</p>` : ''}
           </section>
           <section class="panel">
             <dl class="kv">
-              <dt>${tx('device.battery')}</dt><dd>${device.link === 'usb' ? '—' : `<span class="battery"><i><u style="width:${Math.max(4, d.battery * 0.26)}px"></u></i>${fmtNum(d.battery)}%</span>`}</dd>
+              <dt>${tx('device.battery')}</dt><dd>${device.isFw ? '—' : `<span class="battery"><i><u style="width:${Math.max(4, d.battery * 0.26)}px"></u></i>${fmtNum(d.battery)}%</span>`}</dd>
               <dt>${tx('device.head')}</dt><dd>${tx(`device.${d.head}`)}</dd>
               <dt>${tx('device.cassette')}</dt><dd>${tx(`device.${d.cassette}`)}</dd>
               <dt>${tx('device.firmware')}</dt><dd>${esc(d.firmware)}</dd>
@@ -41,14 +41,19 @@ export function deviceView(el: HTMLElement): () => void {
         <div class="stack">
           <section class="panel">
             <div class="panel__head"><h2>${tx('device.live')}</h2><span class="label">${tx(`device.${d.head}`)}</span></div>
-            <div class="meter"><div class="meter__read"><b class="num" data-read dir="ltr">${fmtNum(device.force, 1)}</b><span>gf</span>${device.link === 'usb' ? `<span class="muted" style="margin-inline-start:auto">${tx('device.dmv')} <span data-dmv dir="ltr">${fmtNum(device.dmv, 1)}</span> mV</span>` : ''}</div>
+            <div class="meter"><div class="meter__read"><b class="num" data-read dir="ltr">${fmtNum(device.force, 1)}</b><span>gf</span>${device.isFw ? `<span class="muted" style="margin-inline-start:auto">${tx('device.dmv')} <span data-dmv dir="ltr">${fmtNum(device.dmv, 1)}</span> mV</span>` : ''}</div>
               <div class="meter__bar"><div class="meter__fill" data-fill style="width:0"></div></div></div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
               ${on ? '' : `<button class="btn hold-btn" data-press>${tx('test.holdSim')}</button>`}
               <button class="btn" data-tare>${tx('device.tare')}</button>
             </div>
           </section>
-          ${device.link === 'usb' ? `<form class="panel" data-calform novalidate>
+          <section class="panel">
+            <div class="panel__head"><h2>${tx('cal.title')}</h2></div>
+            <p style="font-size:15px">${tx('cal.intro')}</p>
+            <div style="margin-top:14px"><a class="btn btn--solid" href="#/calibrate">${tx('cal.open')}</a></div>
+          </section>
+          ${device.isFw ? `<form class="panel" data-calform novalidate>
             <div class="panel__head"><h2>${tx('device.calTitle')}</h2></div>
             <p style="font-size:15px">${tx('device.calSteps')}</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:start">
@@ -64,13 +69,13 @@ export function deviceView(el: HTMLElement): () => void {
           <section class="panel">
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <button class="btn" data-sync>${tx('device.syncNow')}</button>
-              ${device.link === 'usb' ? '' : `<button class="btn" data-cal>${tx('device.calibrate')}</button>`}
+              ${device.isFw ? '' : `<button class="btn" data-cal>${tx('device.calibrate')}</button>`}
               <button class="btn" data-id title="${tx('device.identifyHelp')}">${tx('device.identify')}</button>
             </div>
-            ${device.link === 'usb' ? '' : `<p class="muted" style="margin-top:12px;font-size:15px">${tx('device.calHelp')}</p>`}
+            ${device.isFw ? '' : `<p class="muted" style="margin-top:12px;font-size:15px">${tx('device.calHelp')}</p>`}
           </section>
-          <section class="panel"><div class="panel__head"><h2>${tx(device.link === 'usb' ? 'device.messages' : 'device.log')}</h2></div>
-            ${device.log.length ? `<ul class="rows" dir="ltr" style="font-family:var(--mono);font-size:13px">${device.log.slice(0, 14).map((l) => `<li style="grid-template-columns:auto 1fr auto;padding:8px 0"><span class="muted">${new Date(l.at).toLocaleTimeString('en-GB')}</span><span>${l.cmd === 'device' ? esc(l.note ?? '') : `${esc(l.cmd)}${l.arg ? ` <span class="muted">${esc(l.arg)}</span>` : ''}`}</span>${l.cmd === 'device' ? '<span></span>' : `<span class="tag ${l.ok ? 'tag--ok' : 'tag--warn'}">${l.ok ? (device.link === 'usb' ? 'sent' : 'sim ok') : esc(l.note ?? '')}</span>`}</li>`).join('')}</ul>` : `<p class="empty">${tx('device.logEmpty')}</p>`}
+          <section class="panel"><div class="panel__head"><h2>${tx(device.isFw ? 'device.messages' : 'device.log')}</h2></div>
+            ${device.log.length ? `<ul class="rows" dir="ltr" style="font-family:var(--mono);font-size:13px">${device.log.slice(0, 14).map((l) => `<li style="grid-template-columns:auto 1fr auto;padding:8px 0"><span class="muted">${new Date(l.at).toLocaleTimeString('en-GB')}</span><span>${l.cmd === 'device' ? esc(l.note ?? '') : `${esc(l.cmd)}${l.arg ? ` <span class="muted">${esc(l.arg)}</span>` : ''}`}</span>${l.cmd === 'device' ? '<span></span>' : `<span class="tag ${l.ok ? 'tag--ok' : 'tag--warn'}">${l.ok ? (device.isFw ? 'sent' : 'sim ok') : esc(l.note ?? '')}</span>`}</li>`).join('')}</ul>` : `<p class="empty">${tx('device.logEmpty')}</p>`}
           </section>
         </div>
       </div>`

@@ -450,3 +450,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal); outl
 .runner--home .ask .btn { min-height: 92px; font-size: 18px; }
 [dir='rtl'] .runner--home .ask .btn { font-size: 22px; }
 .runner--home .say, .runner--home .helper p { font-size: 20px; }
+
+/* Calibration page: the live number is the thing to watch while pressing. */
+.meter .tag[data-steady] { min-width: 76px; text-align: center; }

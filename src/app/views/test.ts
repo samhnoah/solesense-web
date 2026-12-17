@@ -223,7 +223,7 @@ export function testView(el: HTMLElement, [pid]: string[]): () => void {
             <div class="opt"><span style="border-color:var(--teal);background:var(--teal-wash)"><b>${ble ? esc(db.device.name) : tx('test.sim')}</b><small>${ble ? (device.link === 'usb' ? tx('test.usbDesc') : tx('device.connected')) : tx('test.simDesc')}</small></span></div>
             ${device.usbSupported && !ble ? `<button type="button" class="btn" data-usb style="height:100%">${device.connecting ? tx('test.connecting') : tx('device.connectUsb')}</button>` : ''}
           </div>
-          ${device.link === 'usb' && device.uncalibrated ? `<p class="banner banner--bad" style="margin-top:10px">${tx('test.uncal')}</p>` : ''}
+          ${device.isFw && device.uncalibrated ? `<p class="banner banner--bad" style="margin-top:10px">${tx('test.uncal')}</p>` : ''}
           ${device.error === 'failed' ? `<p class="muted" style="margin-top:8px">${tx('test.bleFail')}</p>` : ''}
         </fieldset>
         <fieldset style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:10px">${tx('test.vibLabel')}</legend>
