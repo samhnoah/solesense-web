@@ -137,3 +137,8 @@ The 20 Hz `dmV:…,gf:…` stream and the `#` messages are unchanged. The app (`
 Inside the phone app Bluetooth goes through `@capacitor-community/bluetooth-le` (`src/app/ble-native.ts`)
 because Android and iPhone web views have no Web Bluetooth. The GitHub workflow `android.yml` builds the APK
 and publishes it as the `android-latest` release.
+
+### Bluetooth switch (firmware v0.4.2)
+- `B 0` / `B 1`: Bluetooth off / on (kept in flash). The device sends `@cfg bt=0` just before it drops the link.
+- `D`: disconnect the current app; the device keeps advertising so another phone can connect.
+- `@cfg` now carries `bt=0|1`. On the device: Settings, Bluetooth and Disconnect app.

@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4 (full test flow + app sync)
+// SoleSense pressure-head firmware, v0.4.2 (full test flow + app sync, Bluetooth switch)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -143,6 +143,9 @@ enum BtnEvent { BTN_NONE, BTN_SHORT, BTN_MEDIUM, BTN_LONG };
 BLECharacteristic *bleTx = nullptr;
 volatile bool bleConnected = false;
 volatile bool bleNeedAdvertise = false;
+bool bleOn = true;                         // Bluetooth switch, kept in flash
+BLEServer *bleServer = nullptr;
+volatile uint16_t bleConnId = 0;
 constexpr size_t BLE_CHUNK = 20;          // fits the default 23-byte BLE packet
 constexpr int RX_N = 256;
 volatile char rxRing[RX_N];
@@ -182,8 +185,8 @@ class LinkOut : public Print {
 } Link;
 
 class BleServerCb : public BLEServerCallbacks {
-  void onConnect(BLEServer *) override { bleConnected = true; }
-  void onDisconnect(BLEServer *) override { bleConnected = false; bleNeedAdvertise = true; }
+  void onConnect(BLEServer *, esp_ble_gatts_cb_param_t *p) override { bleConnected = true; bleConnId = p->connect.conn_id; }
+  void onDisconnect(BLEServer *) override { bleConnected = false; bleNeedAdvertise = bleOn; }
 };
 
 class BleRxCb : public BLECharacteristicCallbacks {
@@ -201,6 +204,7 @@ class BleRxCb : public BLECharacteristicCallbacks {
 void startBle() {
   BLEDevice::init("SoleSense");
   BLEServer *server = BLEDevice::createServer();
+  bleServer = server;
   server->setCallbacks(new BleServerCb());
   BLEService *svc = server->createService(BLE_SERVICE_UUID);
   bleTx = svc->createCharacteristic(BLE_TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
@@ -211,7 +215,18 @@ void startBle() {
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(BLE_SERVICE_UUID);
   adv->setScanResponse(true);
-  BLEDevice::startAdvertising();
+  if (bleOn) BLEDevice::startAdvertising();
+}
+
+void bleDisconnect() { if (bleConnected && bleServer) bleServer->disconnect(bleConnId); }
+
+void sendCfg();
+void setBle(bool on) {
+  bleOn = on;
+  Preferences p; p.begin("solesense", false); p.putUChar("ble", on ? 1 : 0); p.end();
+  if (on) { BLEDevice::startAdvertising(); }
+  else { BLEDevice::stopAdvertising(); bleNeedAdvertise = false; Link.println("@cfg bt=0"); delay(150); bleDisconnect(); }
+  if (on) sendCfg();
 }
 
 // ------------------------------------------------------- test options + sync
@@ -227,7 +242,7 @@ const char *curState = "home";
 
 int takeRemote() { int k = remoteKey; remoteKey = RK_NONE; return k; }
 void setState(const char *st) { curState = st; Link.printf("@state %s\n", st); }
-void sendCfg() { Link.printf("@cfg legs=%d fil=%d\n", cfgLegs, cfgFil); }
+void sendCfg() { Link.printf("@cfg legs=%d fil=%d bt=%d\n", cfgLegs, cfgFil, bleOn ? 1 : 0); }
 void saveCfg() {
   prefs.begin("solesense", false);
   prefs.putUChar("legs", cfgLegs);
@@ -239,6 +254,7 @@ void loadCfg() {
   prefs.begin("solesense", true);
   cfgLegs = prefs.getUChar("legs", 3);
   cfgFil = prefs.getUChar("fil", 7);
+  bleOn = prefs.getUChar("ble", 1) != 0;
   prefs.end();
   if (!(cfgLegs & 3)) cfgLegs = 3;
   if (!(cfgFil & 7)) cfgFil = 7;
@@ -696,6 +712,8 @@ void handleCommand(char *line) {
       else Link.println("# usage: S <feet 1-3> <filaments 1-7>");
       break;
     }
+    case 'B': setBle(arg != 0); break;
+    case 'D': bleDisconnect(); break;
     case 'G': sendCfg(); Link.printf("@state %s\n", curState); break;
     case 'h': case '?': printHelp(); break;
     case 0: break;
@@ -1077,9 +1095,9 @@ void runLive() {
 }
 
 // -------------------------------------------------------------------- menus
-constexpr int N_MENU = 12;
+constexpr int N_MENU = 14;
 const char *MENU_ITEMS[N_MENU] = {"Feet", "1 g green", "10 g blue", "75 g red", "Calibrate", "Live reading",
-                                  "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Back"};
+                                  "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Bluetooth", "Disconnect app", "Back"};
 
 const char *legsText() { return cfgLegs == 3 ? "both" : cfgLegs == 1 ? "right" : "left"; }
 
@@ -1162,7 +1180,12 @@ void runMenu() {
         case 8: logging ? stopLog() : startLog(); break;
         case 9: showPoints(); break;
         case 10: if (confirmClear()) { cal.n = 0; Link.println("# table cleared (save from Calibrate to keep)"); } break;
-        case 11: swallowButton(); setState("home"); return;
+        case 11: setBle(!bleOn); break;
+        case 12:
+          if (bleConnected) { showText("BLUETOOTH", "app disconnected", "", 1200); bleDisconnect(); }
+          else showText("BLUETOOTH", "no app connected", "", 1200);
+          break;
+        case 13: swallowButton(); setState("home"); return;
       }
       swallowButton();
       continue;
@@ -1183,6 +1206,7 @@ void runMenu() {
         if (i == 0) rightStr(y, legsText());
         else if (i >= 1 && i <= 3) rightStr(y, (cfgFil >> (i - 1)) & 1 ? "on" : "off");
         else if (i == 8) rightStr(y, logging ? "ON" : "off");
+        else if (i == 11) rightStr(y, bleOn ? (bleConnected ? "on, linked" : "on") : "off");
       }
       oled.setTextColor(SSD1306_WHITE);
       oled.setTextSize(1);
@@ -1199,7 +1223,7 @@ void drawHomeMenu(int sel) {
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
   oled.setCursor(2, UI_TOP + 1); oled.print("SoleSense");
-  rightStr(UI_TOP + 1, bleConnected ? "BT" : "");
+  rightStr(UI_TOP + 1, !bleOn ? "BT off" : bleConnected ? "BT" : "");
   const char *item[2] = {"Start test", "Settings"};
   for (int i = 0; i < 2; i++) {
     int y = 28 + i * 11;

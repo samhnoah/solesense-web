@@ -52,6 +52,8 @@ class Device {
   log: LogEntry[] = []
   /** Test options held on the device (firmware v0.4): feet 1 right, 2 left, 3 both; filaments 1, 2, 4 = 1, 10, 75 gf. */
   cfg = { legs: 3, fil: 7 }
+  /** Bluetooth switch on the device (from `@cfg bt=`). */
+  btOn = true
   /** What the device screen is showing: home, settings, test, cal. */
   devState = 'home'
   run: Run | null = null
@@ -128,7 +130,7 @@ class Device {
     const n = (k: string) => Number(kv[k])
     const r = this.run
     switch (name) {
-      case 'cfg': this.cfg = { legs: n('legs'), fil: n('fil') }; break
+      case 'cfg': if ('legs' in kv) this.cfg = { legs: n('legs'), fil: n('fil') }; if ('bt' in kv) this.btOn = n('bt') !== 0; break
       case 'state': this.devState = kv.state ?? Object.keys(kv)[0] ?? 'home'; break
       case 'start':
         this.run = { legs: n('legs'), fil: n('fil'), total: n('of'), phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
@@ -152,6 +154,10 @@ class Device {
     void this.wire?.send(`S ${legs} ${fil}`)
     this.emit()
   }
+  /** Switch Bluetooth off on the device. The link drops; turn it on again from the device's Settings. */
+  bluetoothOff(): void { if (this.isFw) void this.wire?.send('B 0') }
+  /** Ask the device to drop this link, then close it here too. */
+  disconnectFromDevice(): void { if (this.isFw) void this.wire?.send('D'); setTimeout(() => this.disconnect(), 250) }
   /** Start the test on the device. Same as choosing Start test on its screen. */
   startTest(): void { this.run = null; this.fwCmd('T') }
   /** Answer "felt it?" for the spot the device is asking about. */
