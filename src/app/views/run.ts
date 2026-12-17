@@ -189,6 +189,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
         <div class="field"><span>${tx('run.feet')}</span>${legsSeg(true)}</div>
         <div class="field"><span>${tx('run.filaments')}</span>${filChips(true)}</div>
         <p class="muted small">${tx('run.synced')}</p>
+        <p class="muted small">${esc(db.device.name)}${device.fwVersion ? ' · fw ' + esc(device.fwVersion) : ''}${device.btOn ? '' : ' · Bluetooth off'}</p>
         <div class="field"><span>${tx('run.bt')}</span><div class="seg"><button type="button" data-btdisc>${tx('run.btDisc')}</button><button type="button" data-btoff>${tx('run.btOff')}</button></div></div>
         ${calWarn}${busy}
         <button class="btn btn--solid btn--big btn--block" data-start${can ? '' : ' disabled'}>${ico.play}${tx('run.start')}</button>

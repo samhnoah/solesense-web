@@ -142,3 +142,5 @@ and publishes it as the `android-latest` release.
 - `B 0` / `B 1`: Bluetooth off / on (kept in flash). The device sends `@cfg bt=0` just before it drops the link.
 - `D`: disconnect the current app; the device keeps advertising so another phone can connect.
 - `@cfg` now carries `bt=0|1`. On the device: Settings, Bluetooth and Disconnect app.
+
+- `C <name>`: the app tells the device what to call it. The device replies `@link name=SoleSense fw=0.4.2 id=<address of the app>` and shows the name and address under Settings, Connection.

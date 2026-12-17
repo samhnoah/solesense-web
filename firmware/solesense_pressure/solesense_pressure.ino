@@ -146,6 +146,8 @@ volatile bool bleNeedAdvertise = false;
 bool bleOn = true;                         // Bluetooth switch, kept in flash
 BLEServer *bleServer = nullptr;
 volatile uint16_t bleConnId = 0;
+char peerName[22] = "";                   // what the app calls itself (command C)
+char peerMac[18] = "";                    // the phone or computer's Bluetooth address
 constexpr size_t BLE_CHUNK = 20;          // fits the default 23-byte BLE packet
 constexpr int RX_N = 256;
 volatile char rxRing[RX_N];
@@ -185,8 +187,11 @@ class LinkOut : public Print {
 } Link;
 
 class BleServerCb : public BLEServerCallbacks {
-  void onConnect(BLEServer *, esp_ble_gatts_cb_param_t *p) override { bleConnected = true; bleConnId = p->connect.conn_id; }
-  void onDisconnect(BLEServer *) override { bleConnected = false; bleNeedAdvertise = bleOn; }
+  void onConnect(BLEServer *, esp_ble_gatts_cb_param_t *p) override { bleConnected = true; bleConnId = p->connect.conn_id;
+    const uint8_t *m = p->connect.remote_bda;
+    snprintf(peerMac, sizeof(peerMac), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+    peerName[0] = 0; }
+  void onDisconnect(BLEServer *) override { bleConnected = false; bleNeedAdvertise = bleOn; peerMac[0] = 0; peerName[0] = 0; }
 };
 
 class BleRxCb : public BLECharacteristicCallbacks {
@@ -712,6 +717,12 @@ void handleCommand(char *line) {
       else Link.println("# usage: S <feet 1-3> <filaments 1-7>");
       break;
     }
+    case 'C': {
+      char *nm = line + 1; while (*nm == ' ') nm++;
+      strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
+      Link.printf("@link name=SoleSense fw=0.4.2 id=%s\n", peerMac);
+      break;
+    }
     case 'B': setBle(arg != 0); break;
     case 'D': bleDisconnect(); break;
     case 'G': sendCfg(); Link.printf("@state %s\n", curState); break;
@@ -1097,7 +1108,7 @@ void runLive() {
 // -------------------------------------------------------------------- menus
 constexpr int N_MENU = 14;
 const char *MENU_ITEMS[N_MENU] = {"Feet", "1 g green", "10 g blue", "75 g red", "Calibrate", "Live reading",
-                                  "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Bluetooth", "Disconnect app", "Back"};
+                                  "Zero (tare)", "Noise test", "SD logging", "Show points", "Clear points", "Bluetooth", "Connection", "Back"};
 
 const char *legsText() { return cfgLegs == 3 ? "both" : cfgLegs == 1 ? "right" : "left"; }
 
@@ -1146,6 +1157,32 @@ void showPoints() {
   }
 }
 
+// Who is connected: the app's name and its address. Hold to disconnect it.
+void showConnection() {
+  swallowButton();
+  uint32_t nextDraw = 0;
+  while (true) {
+    background();
+    BtnEvent ev = pollButton();
+    if (ev == BTN_SHORT) return;
+    if (ev == BTN_MEDIUM || ev == BTN_LONG) { if (bleConnected) bleDisconnect(); return; }
+    if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
+      nextDraw = millis() + DISPLAY_MS;
+      oled.clearDisplay();
+      oled.setTextColor(SSD1306_WHITE);
+      oled.setTextSize(1);
+      oled.setCursor(2, UI_TOP + 1); oled.print("This: SoleSense");
+      oled.setCursor(2, UI_TOP + 11);
+      if (!bleOn) oled.print("Bluetooth is off");
+      else if (!bleConnected) oled.print("Nobody connected");
+      else { oled.print(peerName[0] ? peerName : "App connected"); }
+      if (bleOn && bleConnected) { oled.setCursor(2, UI_TOP + 21); oled.print(peerMac); }
+      oled.setCursor(2, 56); oled.print(bleConnected ? "click:back hold:drop" : "click: back");
+      oled.display();
+    }
+  }
+}
+
 void runMenu() {
   int sel = 0;
   uint32_t nextDraw = 0;
@@ -1182,8 +1219,7 @@ void runMenu() {
         case 10: if (confirmClear()) { cal.n = 0; Link.println("# table cleared (save from Calibrate to keep)"); } break;
         case 11: setBle(!bleOn); break;
         case 12:
-          if (bleConnected) { showText("BLUETOOTH", "app disconnected", "", 1200); bleDisconnect(); }
-          else showText("BLUETOOTH", "no app connected", "", 1200);
+          showConnection();
           break;
         case 13: swallowButton(); setState("home"); return;
       }

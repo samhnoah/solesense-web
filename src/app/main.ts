@@ -98,7 +98,7 @@ function renderShell(tab: string): void {
       <nav class="side__nav" aria-label="Main">${snav}</nav>
       <a class="devcard${devOn ? ' is-on' : ''}" href="#/device">
         <span class="devcard__dot"><i></i></span>
-        <span class="devcard__txt"><b>${devName}</b><small data-devstate>${devOn ? tx('device.connected') : tx('device.notConnected')}</small></span>
+        <span class="devcard__txt"><b>${devName}</b><small data-devstate>${devOn ? tx('device.connected') + ' · ' + (device.link === 'ble' ? 'Bluetooth' : 'USB') + (device.fwVersion ? ' · fw ' + esc(device.fwVersion) : '') : tx('device.notConnected')}</small></span>
       </a>
       <div class="side__foot">
         <span class="proto" title="${tx('app.notMedical')}">${tx('app.proto')}</span>
@@ -200,7 +200,7 @@ device.on(() => {
     const b = card.querySelector('b')
     if (b && b.textContent !== want) b.textContent = want
     const st = card.querySelector('[data-devstate]')
-    const txt = !on ? t('device.notConnected') : device.run && device.run.phase !== 'done' && device.run.phase !== 'stopped' ? t('run.label') : t('device.connected')
+    const txt = !on ? t('device.notConnected') : device.run && device.run.phase !== 'done' && device.run.phase !== 'stopped' ? t('run.label') : t('device.connected') + ' · ' + (device.link === 'ble' ? 'Bluetooth' : 'USB') + (device.fwVersion ? ' · fw ' + device.fwVersion : '')
     if (st && st.textContent !== txt) st.textContent = txt
   }
 })
