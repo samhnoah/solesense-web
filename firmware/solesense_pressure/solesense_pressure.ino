@@ -409,10 +409,10 @@ void loadCal() {
   }
   prefs.end();
   // The 1 gf point is a light touch and can read at or below the tare (noise).
-  // Put it on the straight line from zero through the next point, so the table
-  // starts at the tare and rises. Done once; the result is saved.
-  if (cal.n >= 2 && cal.gf[0] < cal.gf[1] && cal.dmv[1] > 0 && cal.dmv[0] <= 0) {
-    cal.dmv[0] = cal.dmv[1] * cal.gf[0] / cal.gf[1];
+  // Set it to +0.01 mV, just above zero, so the table starts at the tare and
+  // rises. Done once; the result is saved.
+  if (cal.n >= 2 && cal.gf[0] < cal.gf[1] && cal.dmv[1] > 0.01f && cal.dmv[0] <= 0) {
+    cal.dmv[0] = 0.01f;
     saveCal();
   }
 }
