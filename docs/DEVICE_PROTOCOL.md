@@ -178,3 +178,14 @@ and publishes it as the `android-latest` release.
 - autoZero now accepts only a steady reading (sd no more than twice the last noise, at least 0.05 mV, and no more than 10 percent of the top of the table). Otherwise it shows HOLD STILL and tries again, up to 3 times, then keeps the previous zero. Serial: `# zero not steady (...)`, `# zero kept at ...`.
 - The noise guard on the trigger is capped at 30 percent of the top of the table, so the trigger is always reachable.
 - Past the top of the table the test screen shows OVER (the live view already showed `>75`), the reading line carries `,over:1` (`dmV:<n>,gf:<n>,over:1`; older apps ignore it) and the apps show OVER.
+
+## Firmware v0.5.0: rewritten from the ground up
+Same pins, screen area, commands, stream and `@` events; the apps need no change. Press detection lives in
+`firmware/solesense_pressure/press_engine.h` (plain C++), and the same file runs in the host simulation `tools/engine_sim.cpp`.
+- Filter: median of 5 (removes ADC spikes, which the ESP32 makes while the radio sends), then a 100 ms average (cancels 8-12 Hz hand tremor and 50 Hz hum).
+- Every spot: `@zero`, then the device waits until the tip is free and still (0.4 s window, spread under 3 noise sd, 0.15-1.0 mV) and takes that as the spot's zero; after 6 s it uses the steadiest window seen. Then `@step`. The zero is frozen during the press, so the bar follows the press. `@zero` now comes before the first spot too.
+- Reached: 1 g on the first clear contact (5 noise sd, at least 0.4 mV, held 0.1 s); 10 g and 75 g at 90 % of the calibrated mV, held 0.15 s. Dips under 40 ms are forgiven while pressed; a release resets the count, so a release or the magnet's bounce cannot fire `@reached`.
+- Calibration check: the design expects about 1-2.5 mV per gf. If the 75 gf point is under 5 mV the device shows CHECK CAL (boot, home line, Settings) and prints `# CHECK CAL ...`. The reference table (1 gf 0.01, 10 gf 0.17, 75 gf 1.08 mV) is kept as the default until a calibration is saved.
+- Settings > Sensor check: live change in mV from the zero and the peak of a press (hold = zero again).
+- Serial per spot: `# spot zero <mV> noise <mV>: contact <mV>, reached at <mV> (<gf>) [<ms>]`.
+- Host simulation (30 runs per case; rest waits 10 s hand-held): 10 g and 75 g: no triggers at rest, under-presses (70 %) or after release; about 0.2 s from 90 % to reached. 1 g: 0-3 false triggers in 120 rests, reached 0.04-0.2 s after contact.
