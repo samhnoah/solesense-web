@@ -17,7 +17,7 @@ struct World {
   double sd;         // white noise per sample, mV
   double mains = 0.3, drift = 0.5 / 60.0;  // mV, mV per s
   std::mt19937 rng;
-  double t = 0, zero = 1650, driftSign = 1, tremorHz = 10, bounceAmp = 0, bounceT = 99;
+  double t = 0, zero = 1650, driftSign = 1, tremorHz = 10, bounceAmp = 0, bounceT = 99, joltT = 99, jolt = 0;
   explicit World(double S_, double sd_, unsigned seed) : S(S_), sd(sd_), rng(seed) {
     std::uniform_real_distribution<double> u(0, 1);
     driftSign = u(rng) < 0.5 ? -1 : 1; tremorHz = 8 + 4 * u(rng);
@@ -25,13 +25,14 @@ struct World {
   double sample(double force) {
     std::normal_distribution<double> n(0, sd);
     std::uniform_real_distribution<double> u(0, 1);
-    t += 0.01; bounceT += 0.01;
+    t += 0.01; bounceT += 0.01; joltT += 0.01;
     double trem = (0.3 + 0.1 * force) * sin(2 * M_PI * tremorHz * t);       // hand tremor, gf
     double bounce = bounceAmp * exp(-bounceT / 0.04) * -cos(2 * M_PI * 25 * bounceT);
     double f = force + trem + bounce;
     double v = zero + driftSign * drift * t + S * f;
     v += mains * sin(2 * M_PI * 50 * (t + 0.004 * u(rng)));
     v += n(rng);
+    v += jolt * exp(-joltT / 0.08) * sin(2 * M_PI * 15 * joltT);           // button-click jolt
     if (u(rng) < 0.01) v += (u(rng) < 0.5 ? -1 : 1) * 5.0;                  // ADC spike
     return v;
   }
@@ -43,6 +44,7 @@ const double TARGET[3] = {1, 10, 75};
 
 double gfFrom(const Table &tb, double x) {  // piecewise linear, like the firmware
   double px = 0, pg = 0;
+  x = fabs(x);
   for (int i = 0; i < 3; i++) { if (x <= tb.mv[i]) return pg + (x - px) * (TARGET[i] - pg) / (tb.mv[i] - px); px = tb.mv[i]; pg = TARGET[i]; }
   return 75;
 }
@@ -53,7 +55,8 @@ struct Stats { int rest = 0, restTrig = 0, presses = 0, hits = 0, under = 0, und
 void spot(World &w, SignalFilter &flt, PressEngine &eng, const Table &tb, int f, int kind, Stats &st, std::mt19937 &rng) {
   std::uniform_real_distribution<double> u(0, 1);
   uint32_t ms = (uint32_t)(w.t * 1000);
-  eng.beginSpot(tb.mv[f], f == 0, 1, ms);
+  w.joltT = 0; w.jolt = 1.5;                                  // the click that started the spot
+  eng.beginSpot(fabs(tb.mv[f]), f == 0, w.S < 0 ? -1 : 1, ms);
   auto feed = [&](double force) {
     double v = flt.update(w.sample(force));
     ms = (uint32_t)(w.t * 1000);
@@ -95,13 +98,14 @@ int main() {
     {"true calibration, quiet ADC   ", 1.5, 0.15, false},
     {"true calibration, noisy ADC   ", 1.5, 0.40, false},
     {"weak sensor 0.5 mV/gf, noisy  ", 0.5, 0.40, false},
+    {"reversed magnet (mV falls)    ", -1.5, 0.40, false},
     {"reference table, real sensor  ", 1.5, 0.15, true},
   };
   printf("%-31s %-5s %-14s %-12s %-14s %-12s %-10s %s\n", "case", "fil", "rest triggers", "hits", "under-press", "after-rel.", "delay ms", "gf at hit (median)");
   for (auto &c : cases) {
     Table tb;
     if (c.factory) { tb.mv[0] = 0.01; tb.mv[1] = 0.17; tb.mv[2] = 1.08; }
-    else for (int i = 0; i < 3; i++) tb.mv[i] = c.S * TARGET[i];
+    else for (int i = 0; i < 3; i++) tb.mv[i] = fabs(c.S) * TARGET[i];
     for (int f = 0; f < 3; f++) {
       Stats st;
       for (int seed = 0; seed < 30; seed++) {

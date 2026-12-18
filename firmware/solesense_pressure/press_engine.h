@@ -4,7 +4,8 @@
 // in the host simulation (tools/engine_sim.cpp).
 //
 // How a spot works
-//   ARMING  The tip must be free and still. The engine looks at the last 0.4 s:
+//   ARMING  The tip must be free and still. After 0.3 s (the click's jolt) the
+//           engine looks at the last 0.5 s:
 //           when it is steady, that average becomes the zero for this spot and its
 //           spread becomes the noise. If the hand never holds still, it uses the
 //           steadiest 0.4 s it saw after 6 s, so the test never hangs.
@@ -52,7 +53,7 @@ class SignalFilter {
 
 // ------------------------------------------------------------------ tuning
 struct EngineTuning {
-  float contactMinMv = 0.40f;   // smallest press ever accepted as contact (mV from zero)
+  float contactMinMv = 0.25f;   // smallest press ever accepted as contact (mV from zero)
   float contactSd = 5.0f;       // contact = this many noise sd above zero (if larger)
   float reachFrac = 0.90f;      // 10 g and 75 g: reached at 90 % of the calibrated value
   int dwellLight = 10;          // 1 g: samples over the line (100 ms)
@@ -68,7 +69,8 @@ struct EngineTuning {
 class PressEngine {
  public:
   enum Phase : uint8_t { ARMING, READY, REACHED };
-  static const int W = 40;           // 0.4 s zero window
+  static const int W = 50;           // 0.5 s zero window
+  static const int SETTLE = 30;      // ignore the first 0.3 s (the jolt of the button click)
 
   EngineTuning t;
   Phase phase = ARMING;
@@ -85,7 +87,7 @@ class PressEngine {
   // light = true for the 1 g filament.
   void beginSpot(float targetMv, bool isLight, int direction, uint32_t nowMs) {
     phase = ARMING; light = isLight; dir = direction >= 0 ? 1 : -1;
-    target_ = targetMv; n_ = 0; wi_ = 0; above_ = 0; dips_ = 0; peakMv = 0;
+    target_ = targetMv; n_ = 0; wi_ = 0; above_ = 0; dips_ = 0; peakMv = 0; settle_ = 0;
     bestSd_ = 1e9f; bestMean_ = NAN; t0_ = nowMs;
   }
 
@@ -116,13 +118,14 @@ class PressEngine {
  private:
   float win_[W]; int wi_ = 0, n_ = 0;
   float target_ = 0.17f;
-  int above_ = 0, dips_ = 0;
+  int above_ = 0, dips_ = 0, settle_ = 0;
   float bestSd_ = 1e9f, bestMean_ = NAN;
   uint32_t t0_ = 0;
 
   static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
   void arm(float mv, uint32_t nowMs) {
+    if (settle_ < SETTLE) { settle_++; return; }
     win_[wi_] = mv; wi_ = (wi_ + 1) % W; if (n_ < W) n_++;
     if (n_ < W) return;
     double s = 0, s2 = 0;

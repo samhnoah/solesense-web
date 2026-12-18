@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware v0.5.0: rewritten from the ground up.
+// SoleSense pressure-head firmware v0.5.1: rewritten from the ground up.
 //
 // The pressure head: pressing the filament tip pushes the magnet carriage, on two
 // printed spiral springs, towards a fixed 49E Hall sensor. The sensor's voltage
@@ -23,6 +23,14 @@
 //    should read tens of mV. If the table's 75 gf point is under 5 mV the device
 //    says CHECK CAL: every touch would read as 75 gf. Settings > Calibrate redoes it.
 //  - Settings > Sensor check shows the raw change in mV and the peak of a press.
+//  v0.5.1 (after Sam's video of v0.5.0: pressing showed a flat 0.0, so on this
+//  unit the voltage FALLS when pressed while the reference table assumed it rises):
+//  - Self check before every test: zero, then "press firmly and let go". The device
+//    learns which way this unit's signal moves (it depends on how the magnet faces),
+//    checks that the sensor responds at all, and saves the direction.
+//  - Force uses the size of the table values along the learned direction, so the
+//    magnet's polarity can never hide a press again. Calibration also sets it.
+//  - Each spot's zero ignores the first 0.3 s (the jolt of the button click).
 //
 // Unchanged for the apps (docs/DEVICE_PROTOCOL.md): the 20 Hz "dmV:..,gf:.." stream,
 // "#" messages, every one-letter command, and the "@" test events. Same pins, same
@@ -48,7 +56,7 @@
 #include <math.h>
 #include "press_engine.h"
 
-#define FW_VERSION "0.5.0"
+#define FW_VERSION "0.5.1"
 
 // ================================================================ hardware
 constexpr uint8_t PIN_HALL = 34;        // ADC1, input only (head plug pin 3)
@@ -100,6 +108,7 @@ PressEngine engine;           // spot detector
 bool engineOn = false;        // feed the engine in the sampling tick
 float zeroMv = NAN;           // the zero everything is measured from (tare)
 float noiseMv = 0.10f;        // sd at rest, from the last zero
+int pressDir = 1;             // +1: mV rises when pressed, -1: falls (learned; kept in flash)
 uint32_t sampleSeq = 0;
 bool streaming = true, logging = false;
 File logFile;
@@ -295,23 +304,29 @@ Stats averageFor(uint32_t ms, const char *label) {
 
 // ================================================================ calibration
 // Points are (mV change from the zero, applied gf); (0, 0) is the zero itself.
-// +1 if mV rises with force, -1 if it falls (magnet flipped), 0 if not monotonic.
-int calDirection() {
-  if (cal.n < 1) return 0;
-  int dir = cal.dmv[cal.n - 1] > 0 ? 1 : -1;
-  float prev = -1e9f;
+// The table is used by size: |mV| must grow with the load. Which way the voltage
+// moves (pressDir) is learned by the self check and by calibration, so a magnet
+// fitted the other way round still reads correctly.
+bool calMonotonic() {
+  if (cal.n < 1) return false;
+  float prev = 0;
   for (int i = 0; i < cal.n; i++) {
-    float x = cal.dmv[i] * dir;
-    if (x <= prev) return 0;
+    float x = fabsf(cal.dmv[i]);
+    if (x <= prev) return false;
     prev = x;
   }
-  return dir;
+  return true;
 }
+
+// The press direction if the table is usable, 0 if not.
+int calDirection() { return calMonotonic() ? pressDir : 0; }
+
+void saveDir() { prefs.begin("solesense", false); prefs.putChar("dir", (int8_t)pressDir); prefs.end(); }
 
 bool calValid() { return cal.n > 0 && calDirection() != 0; }
 
 // mV change at the top of the table (heaviest load), in the force direction.
-float topMv() { int d = calDirection(); return d == 0 ? 0 : cal.dmv[cal.n - 1] * d; }
+float topMv() { return calMonotonic() ? fabsf(cal.dmv[cal.n - 1]) : 0; }
 
 // The design expects tens of mV at 75 gf; a table far below that makes every
 // touch read as 75 gf.
@@ -324,7 +339,7 @@ float forceFromDelta(float d, bool *over) {
   if (dir == 0 || isnan(d)) return NAN;
   float x = d * dir, px = 0, pg = 0;
   for (int i = 0; i < cal.n; i++) {
-    float xi = cal.dmv[i] * dir, gi = cal.gf[i];
+    float xi = fabsf(cal.dmv[i]), gi = cal.gf[i];
     if (x <= xi) return (xi - px > 1e-6f) ? pg + (x - px) * (gi - pg) / (xi - px) : gi;
     px = xi; pg = gi;
   }
@@ -338,7 +353,7 @@ float mvForGf(float gf) {
   if (dir == 0) return NAN;
   float px = 0, pg = 0;
   for (int i = 0; i < cal.n; i++) {
-    float xi = cal.dmv[i] * dir, gi = cal.gf[i];
+    float xi = fabsf(cal.dmv[i]), gi = cal.gf[i];
     if (gf <= gi) return (gi - pg > 1e-6f) ? px + (gf - pg) * (xi - px) / (gi - pg) : xi;
     px = xi; pg = gi;
   }
@@ -383,7 +398,9 @@ void sendCal() {
   for (int i = 0; i < cal.n; i++) Link.printf("@calpt gf=%.3f dmv=%.3f\n", cal.gf[i], cal.dmv[i]);
 }
 
-void saveCal() {
+// learnDir: a measured table also tells which way the voltage moves.
+void saveCal(bool learnDir = true) {
+  if (learnDir && calMonotonic()) { pressDir = cal.dmv[cal.n - 1] > 0 ? 1 : -1; saveDir(); }
   prefs.begin("solesense", false);
   prefs.putInt("n", cal.n);
   prefs.putBytes("dmv", cal.dmv, sizeof(cal.dmv));
@@ -407,17 +424,23 @@ void loadCal() {
     prefs.getBytes("gf", cal.gf, sizeof(cal.gf));
     prefs.getBytes("cnt", cal.count, sizeof(cal.count));
   }
+  int8_t storedDir = prefs.getChar("dir", 0);
   prefs.end();
-  // A light first point can read at or below the zero (noise); put it just above.
-  if (cal.n >= 2 && cal.gf[0] < cal.gf[1] && cal.dmv[1] > 0.01f && cal.dmv[0] <= 0) cal.dmv[0] = 0.01f;
-  if (!calValid()) { loadReferenceCal(); saveCal(); Link.println("# using the reference calibration"); }
+  // A light first point can read on the wrong side of the zero (noise): put it
+  // just past the zero, on the same side as the heaviest point.
+  if (cal.n >= 2) {
+    float sgn = cal.dmv[cal.n - 1] >= 0 ? 1.0f : -1.0f;
+    if (cal.dmv[0] * sgn <= 0) cal.dmv[0] = 0.01f * sgn;
+  }
+  if (!calValid()) { loadReferenceCal(); saveCal(false); Link.println("# using the reference calibration"); }
+  pressDir = storedDir != 0 ? storedDir : (cal.dmv[cal.n - 1] >= 0 ? 1 : -1);
 }
 
 void listCal() {
   int dir = calDirection();
   Link.printf("# zero %.1f mV, noise %.3f mV, %d points, %s\n", zeroMv, noiseMv, cal.n,
               cal.n == 0 ? "uncalibrated" : dir == 0 ? "NOT MONOTONIC - recalibrate"
-              : dir > 0 ? "mV rises with force" : "mV falls with force");
+              : dir > 0 ? "mV rises when pressed" : "mV falls when pressed");
   Link.println("#   gf      dmV   samples");
   for (int i = 0; i < cal.n; i++) Link.printf("# %6.2f  %+8.2f  %d\n", cal.gf[i], cal.dmv[i], cal.count[i]);
   if (calLooksSmall())
@@ -840,6 +863,60 @@ int askFelt() {
 
 int overPresses = 0;  // presses that went past the top of the table (calibration check)
 
+// Before every test: zero, then one firm press and release. Learns which way this
+// unit's signal moves when pressed and confirms the sensor responds at all.
+// Returns 1 done, 0 skipped (click / K: keep the saved direction), -1 stop.
+int selfCheck() {
+  Link.println("# self check: tip free, then press the tip firmly and let go");
+  showText("SELF CHECK", "tip free: zeroing", "", 400);
+  doZero("ZERO", true);
+  float thr = fmaxf(6.0f * noiseMv, 0.30f);
+  while (true) {
+    float peak = 0;
+    bool seen = false;
+    uint32_t t0 = millis(), nextDraw = 0;
+    swallowButton(); takeRemote();
+    while (true) {
+      background();
+      BtnEvent ev = pollButton();
+      int rk = takeRemote();
+      if (ev == BTN_LONG || rk == RK_STOP) return -1;
+      if (ev == BTN_SHORT || ev == BTN_MEDIUM || rk == RK_NEXT) { Link.println("# self check skipped"); return 0; }
+      float d = filtMv() - zeroMv;
+      if (fabsf(d) > fabsf(peak)) peak = d;
+      if (fabsf(peak) >= thr) seen = true;
+      if (seen && fabsf(d) < 0.3f * thr) break;            // pressed, then let go
+      if (!seen && millis() - t0 > 20000) break;           // nothing in 20 s
+      if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
+        nextDraw = millis() + DISPLAY_MS;
+        beginScreen();
+        oled.setTextSize(2); oled.setCursor(2, UI_TOP + 2); oled.print(seen ? "LET GO" : "PRESS");
+        oled.setTextSize(1);
+        oled.setCursor(2, 36); oled.print(seen ? "release the tip" : "press the tip firmly");
+        oled.setCursor(2, 46); oled.printf("%+.2f mV", d);
+        oled.setCursor(2, 56); oled.print("click:skip hold:stop");
+        oled.display();
+      }
+    }
+    if (!seen) {
+      Link.printf("# self check: NO RESPONSE: the sensor did not move (largest change %+.2f mV)\n", peak);
+      if (!waitClick("NO SIGNAL", "the sensor did not", "move: check the head", "click:retry hold:stop")) return -1;
+      doZero("ZERO", true);
+      continue;
+    }
+    int dir = peak > 0 ? 1 : -1;
+    Link.printf("# self check: a firm press moved the sensor %+.2f mV (mV %s when pressed)\n", peak, dir > 0 ? "rises" : "falls");
+    if (dir != pressDir) {
+      pressDir = dir; saveDir();
+      Link.printf("# press direction learned and saved: mV %s when pressed\n", dir > 0 ? "rises" : "falls");
+    }
+    if (calLooksSmall() && fabsf(peak) > 3.0f * topMv())
+      Link.printf("# CHECK CAL: a firm press gave %.2f mV but the table's %.0f gf is %.2f mV\n", fabsf(peak), cal.gf[cal.n - 1], topMv());
+    showText("CHECK OK", dir > 0 ? "signal rises" : "signal falls", "when pressed", 900);
+    return 1;
+  }
+}
+
 // One spot. Returns 1 felt, 0 not felt, 2 skipped, -1 stop.
 int runSpot(int f, int l, int spot, int n, int total) {
   float target = TARGETS_GF[f];
@@ -872,7 +949,7 @@ int runSpot(int f, int l, int spot, int n, int total) {
   zeroMv = engine.base;
   noiseMv = engine.noise;
   bool o;
-  float trigGf = forceFromDelta(engine.trigMv * dir, &o);
+  float trigGf = forceFromDelta(engine.trigMv * dir, &o);  // dir = pressDir
   Link.printf("# spot zero %.2f mV noise %.3f: contact %.2f mV, reached at %.2f mV (%.1f gf) [%lu ms]\n",
               engine.base, engine.noise, engine.contactMv, engine.trigMv, trigGf, (unsigned long)engine.armedMs);
   Link.printf("@step f=%d l=%d s=%d n=%d of=%d\n", f, l, spot, n, total);
@@ -913,11 +990,12 @@ int runSpot(int f, int l, int spot, int n, int total) {
 }
 
 void runTest() {
-  if (!calValid()) { loadReferenceCal(); saveCal(); }
+  if (!calValid()) { loadReferenceCal(); saveCal(false); }
   uint8_t legs = cfgLegs, fil = cfgFil;
   int total = bits(legs) * bits(fil) * 4, n = 0, felt = 0, notFelt = 0, skipped = 0;
   bool stopped = false;
   overPresses = 0;
+  if (selfCheck() < 0) { Link.println("# test not started"); setState("home"); return; }
   setState("test");
   Link.printf("@start legs=%d fil=%d of=%d\n", legs, fil, total);
   for (int f = 0; f < 3 && !stopped; f++) {
@@ -1001,7 +1079,7 @@ void runSensorCheck() {
       oled.setCursor(2, UI_TOP + 1); oled.printf("SENSOR %.0f mV", filtMv());
       oled.setTextSize(2); oled.setCursor(2, 27); oled.printf("%+.2f", r.dmv);
       oled.setTextSize(1); rightStr(31, "mV");
-      oled.setCursor(2, 45); oled.printf("peak %+.1f  75g=%.1f", peak, topMv());
+      oled.setCursor(2, 45); oled.printf("pk%+.1f 75g=%.1f %s", peak, topMv(), pressDir > 0 ? "up" : "dn");
       oled.setCursor(2, 56); oled.print("click:back hold:zero");
       oled.display();
     }
