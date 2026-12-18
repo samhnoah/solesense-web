@@ -157,3 +157,12 @@ and publishes it as the `android-latest` release.
 ### Steadier trigger and long hold (firmware v0.4.5)
 - "Target reached" and "lifted" now use a slower filter (about 0.25 s) so hand tremor does not trigger them. The target must be held 0.4 s (was 0.2 s), and the tip must be lifted and quiet for 0.3 s before a spot arms. The on-screen number still uses the fast filter.
 - At "Felt it?", any hold (0.6 s or longer, including the 1.5 s long press) selects the highlighted answer; it no longer stops the test. Stop from the device is the long press while pressing a spot or on a message screen, or Q from the app. No app change is needed: the events are the same.
+
+### Noise-aware press detection and click mode (firmware v0.4.6, replaces the v0.4.5 slow filter)
+- Filter: trimmed moving average of the last 10 samples (100 ms; the highest and lowest are dropped). 100 ms holds whole cycles of 10 to 50 Hz, so hand tremor (8 to 12 Hz) and mains hum (50 Hz) cancel. About 50 ms delay.
+- Noise: the sd of the filtered reading is measured at every zero (2 s). Thresholds come from it: trigger at max(85 percent of the filament's mV, 4 sd); "lifted" below max(40 percent, 2.5 sd). A spot arms after 150 ms lifted, and triggers after about 150 ms over the line, counted leakily (a short noise dip slows it, it does not reset it).
+- Drift: during a test the zero follows slow drift while the tip is free (time constant about 1 s) and freezes when the reading leaves the lifted band. autoZero now accepts a large shift when the reading is steady (warming) and refuses only a large unsteady one (a hand on the tip).
+- Mode per filament, fixed for the whole filament: `@mode fil=<0..2> auto=<0|1> floor=<gf>` after `@switch fil=`. auto=1 needs 4 sd at most 60 percent of the filament's mV. auto=0 is click mode: the filament is lighter than the sensor can see, the device shows CLICK MODE and the clinician clicks when the filament bends. floor is the smallest force told from noise.
+- `R` (new command): "it bent", same as a click on the device during a spot. Works in both modes, so it is also a fallback if the sensor misses a press. `@reached` now carries `m=1` when the press was confirmed by click or `R`, `m=0` when detected.
+- Spot buttons: click = it bent, hold 0.6 s = skip, hold 1.5 s = stop. At "Felt it?" any hold selects.
+- Apps: the Run page shows "click mode" and "Press until it bends, then confirm" for an auto=0 filament, with an It bent button (key B) on every press screen.

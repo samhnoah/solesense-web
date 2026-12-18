@@ -44,7 +44,7 @@ Logo animation, then home. Start test: a screen says which filament to put on, t
   - `samhnoah/solesense-web`: website and app. Pages deploy from `main`. Site: https://samhnoah.github.io/solesense-web/ . App: .../app.html . Run test page: .../app.html#/run .
   - `samhnoah/sole-sense`: Sam's copy of Mustafa's repo (old v0.1 firmware). Putting v0.4 firmware and a calibration log there was offered; Sam has not answered.
   - Collaborator `ahamedinmotion` must be invited by Sam himself.
-- Firmware: `firmware/solesense_pressure/solesense_pressure.ino`, version 0.4.5 (steadier trigger with a slow filter and 0.4 s hold, long hold selects at "Felt it?"; and 0.4.4 auto re-zero: the force reading is tared at the start of a test, after every spot once the tip is lifted, and at the end; skipped if the tip looks pressed, a shift over 0.5 mV; only simulated, not yet compiled on hardware). ESP32 Arduino core 3.3.12. About 92 percent of the program partition.
+- Firmware: `firmware/solesense_pressure/solesense_pressure.ino`, version 0.4.6: noise-aware press detection (100 ms trimmed moving average, thresholds from the noise measured at each zero, drift tracking during the test), click mode for filaments too light for the sensor (`@mode`, app button It bent, command `R`), long hold selects at "Felt it?", zeroing before, between and after spots. Algorithm tested in a Python host simulation (`tools/detect_sim.py`) and syntax-checked against stand-in libraries; not yet compiled for the ESP32. ESP32 Arduino core 3.3.12. About 92 percent of the program partition.
 - Web app: TypeScript, Vite, hash routing, localStorage (`ss.app.v1`), English and Arabic (RTL). Web Bluetooth works in Chrome and Edge (desktop and Android). Web Serial for USB.
 - Phone app (Android): Capacitor 8.7 wrapping the web app, `@capacitor-community/bluetooth-le` 8.4.0, app id `com.batlabs.solesense`. Built in GitHub Actions (workflow "Build Android app") and published to https://github.com/samhnoah/solesense-web/releases/tag/android-latest as `SoleSense.apk`. Plugin 9.x needs a newer Android Gradle plugin, so stay on 8.x.
 - Run test page: requirements checklist (patient chosen, device calibrated, device on home screen), alerts and fix links when Start is pressed with something missing; the patient is mandatory. The run shows at once on Start. Bluetooth on/off and Disconnect buttons. Calibration backup in the app, restored if the device reports an empty table.
@@ -60,7 +60,7 @@ Logo animation, then home. Start test: a screen says which filament to put on, t
 - The Bluetooth link between device and apps, the phone app on a phone, and the full test run.
 
 ## Open items
-- Hardware sensitivity (see above).
+- Hardware sensitivity (see above). In simulation the 1 g filament is always below the noise floor (click mode); 10 g is auto only when noise is low. A very warm hand (zero drifting about 2 mV a minute) still makes some 10 g presses miss; the It bent click covers it. Real fix: more signal (magnet closer, amplifier).
 - Optional: beep on the device (piezo on GPIO26, not confirmed present).
 - Optional: put firmware and calibration log in `samhnoah/sole-sense`.
 - Optional: Wokwi (online ESP32 simulator) preview; a new demo pin for the slim head.

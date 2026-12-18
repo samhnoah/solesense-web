@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.5 (full test flow + app sync, Bluetooth switch, auto re-zero, steadier trigger, long hold selects)
+// SoleSense pressure-head firmware, v0.4.6 (full test flow + app sync, Bluetooth switch, auto re-zero, noise-aware press detection, click mode, long hold selects)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -66,8 +66,7 @@ constexpr uint8_t PIN_SCL = 22;
 
 // ---------- Sampling ----------
 constexpr int OVERSAMPLE = 64;              // ADC reads averaged per sample
-constexpr float EMA_ALPHA = 0.2f;           // extra smoothing at 100 Hz
-constexpr float SLOW_ALPHA = 0.04f;         // slower smoothing (about 0.25 s) for the test's "reached" decision
+constexpr int MA_N = 10;                    // 100 ms moving average: cancels 8-12 Hz hand tremor and 50 Hz mains hum
 constexpr uint32_t SAMPLE_MS = 10;          // 100 Hz filter update
 constexpr uint32_t REPORT_MS = 50;          // 20 Hz serial / SD output
 constexpr uint32_t DISPLAY_MS = 100;        // 10 Hz display refresh
@@ -122,7 +121,10 @@ struct Calibration {
 
 float tareMv = NAN;
 float filtMv = NAN;      // filtered Hall voltage
-float slowMv = NAN;      // slower copy: ignores hand tremor when deciding "target reached"
+float noiseMv = 0.05f;   // sd of the filtered reading at rest, measured at every zero
+bool trackOn = false;    // during a test: the zero follows slow drift while the tip is free
+float trackTdMv = 0.17f; // mV change of the current filament (sets the tracking band)
+uint32_t sampleSeq = 0;  // counts filter updates (one every 10 ms)
 bool streaming = true;   // print dmV/gf lines for the serial plotter
 bool logging = false;
 File logFile;
@@ -238,7 +240,7 @@ void setBle(bool on) {
 
 // ------------------------------------------------------- test options + sync
 // Feet bits: 1 = right, 2 = left. Filament bits: 1 = 1 g, 2 = 10 g, 4 = 75 g.
-enum RemoteKey { RK_NONE = 0, RK_YES, RK_NO, RK_NEXT, RK_STOP };
+enum RemoteKey { RK_NONE = 0, RK_YES, RK_NO, RK_NEXT, RK_STOP, RK_BENT };
 volatile int remoteKey = RK_NONE;     // an answer sent from the app
 volatile bool startReq = false;       // the app asked to start the test
 uint8_t cfgLegs = 3, cfgFil = 7;
@@ -279,10 +281,27 @@ float readHallMv() {
   return sum / (float)OVERSAMPLE;
 }
 
+// Trimmed moving average of the last 10 samples (100 ms): drops the highest and
+// lowest (ADC spikes) and averages the rest. A 100 ms window holds whole cycles of
+// 10, 20, 30, 40 and 50 Hz, so hand tremor (8-12 Hz) and mains hum (50 Hz) cancel,
+// with only 50 ms of delay.
 void updateFilter() {
-  float mv = readHallMv();
-  filtMv = isnan(filtMv) ? mv : filtMv + EMA_ALPHA * (mv - filtMv);
-  slowMv = isnan(slowMv) ? mv : slowMv + SLOW_ALPHA * (mv - slowMv);
+  static float ring[MA_N];
+  static int head = 0, count = 0;
+  ring[head] = readHallMv();
+  head = (head + 1) % MA_N;
+  if (count < MA_N) count++;
+  float sum = 0, mn = 1e9f, mx = -1e9f;
+  for (int i = 0; i < count; i++) { sum += ring[i]; mn = fminf(mn, ring[i]); mx = fmaxf(mx, ring[i]); }
+  filtMv = count >= 4 ? (sum - mn - mx) / (count - 2) : sum / count;
+  sampleSeq++;
+  // During a test the zero follows slow drift (the Hall sensor warms in the hand)
+  // while the tip is free. It freezes as soon as the reading leaves the band, so a
+  // press is never absorbed. Time constant about 1 s.
+  if (trackOn && !isnan(tareMv)) {
+    float d = filtMv - tareMv, band = fmaxf(0.4f * trackTdMv, 2.5f * noiseMv);
+    if (fabsf(d) < band) tareMv += 0.01f * d;
+  }
 }
 
 Head detectHead(float mv) {
@@ -360,12 +379,24 @@ float forceFromDelta(float d, bool *over) {
   return pg;
 }
 
-// Force from the slow filter: steady against hand tremor. Used only to decide
-// "lifted" and "target reached" in the test; the screen still shows the fast one.
-float slowGf() {
-  if (isnan(slowMv) || isnan(tareMv)) return NAN;
+// mV change (in the force direction) for a load, from the table: the inverse of forceFromDelta.
+float mvForGf(float gf) {
+  int dir = calDirection();
+  if (dir == 0 || cal.n == 0) return NAN;
+  float px = 0, pg = 0;
+  for (int i = 0; i < cal.n; i++) {
+    float xi = cal.dmv[i] * dir, gi = cal.gf[i];
+    if (gf <= gi) return (gi - pg > 1e-6f) ? px + (gf - pg) * (xi - px) / (gi - pg) : xi;
+    px = xi; pg = gi;
+  }
+  return px;
+}
+
+// Smallest force the test can tell from noise: 4 noise sd, in gf.
+float floorGf() {
   bool o;
-  return forceFromDelta(slowMv - tareMv, &o);
+  float g = forceFromDelta(4.0f * noiseMv * calDirection(), &o);
+  return isnan(g) ? 0 : g;
 }
 
 Reading readNow() {
@@ -450,21 +481,26 @@ void listCal() {
 void doTare() {
   Stats s = averageFor(AVERAGE_MS, "ZERO");
   tareMv = s.mean;
-  Link.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  noiseMv = fmaxf(s.sd, 0.01f);
+  Link.printf("# tare %.2f mV (sd %.3f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
 }
 
 // Re-zero between tests so each one starts from a clean zero (the Hall output
 // drifts a little with temperature). If the new zero is far from the old one the
 // tip is probably being pressed, so keep the old zero instead of zeroing on a load.
 constexpr float AUTO_ZERO_MAX_SHIFT_MV = 0.5f;
+// A big shift is accepted when the reading is steady (drift from warming), and
+// refused only when it is big AND unsteady (a hand pressing the tip).
 bool autoZero() {
   Stats s = averageFor(AVERAGE_MS, "ZERO");
-  if (fabsf(s.mean - tareMv) > AUTO_ZERO_MAX_SHIFT_MV) {
-    Link.printf("# zero skipped: moved %+.2f mV, tip pressed? kept %.2f mV\n", s.mean - tareMv, tareMv);
+  bool steady = s.sd <= fmaxf(2.0f * noiseMv, 0.03f);
+  if (fabsf(s.mean - tareMv) > AUTO_ZERO_MAX_SHIFT_MV && !steady) {
+    Link.printf("# zero skipped: moved %+.2f mV and unsteady (sd %.3f), tip pressed? kept %.2f mV\n", s.mean - tareMv, s.sd, tareMv);
     return false;
   }
   tareMv = s.mean;
-  Link.printf("# tare %.2f mV (auto, sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  noiseMv = fmaxf(s.sd, 0.01f);
+  Link.printf("# tare %.2f mV (auto, sd %.3f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
   return true;
 }
 
@@ -766,6 +802,7 @@ void handleCommand(char *line) {
     case 'N': remoteKey = RK_NO; break;
     case 'K': remoteKey = RK_NEXT; break;
     case 'Q': remoteKey = RK_STOP; break;
+    case 'R': remoteKey = RK_BENT; break;   // "it bent": the clinician confirms the press
     case 'S': {
       int a = 0, b = 0;
       if (sscanf(line + 1, "%d %d", &a, &b) == 2 && a >= 1 && a <= 3 && b >= 1 && b <= 7) { cfgLegs = a; cfgFil = b; saveCfg(); }
@@ -775,7 +812,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.5 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.6 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -1042,10 +1079,18 @@ int askFelt() {
 
 // One spot: press until the target is reached, flash, ask. Returns 1 felt,
 // 0 not felt, 2 skipped, -1 stop.
-int runSpot(int f, int l, int spot, int n, int total) {
+int runSpot(int f, int l, int spot, int n, int total, bool manual) {
   float target = TARGETS_GF[f];
-  bool armed = false;
-  uint32_t reachedAt = 0, calmAt = 0, nextDraw = 0;
+  float td = mvForGf(target);
+  if (isnan(td)) td = trackTdMv;
+  // Thresholds from the measured noise: trigger at 85 percent of the filament's
+  // force, but never closer than 4 noise sd to zero; "lifted" below 40 percent or
+  // 2.5 sd. The gap between them (hysteresis) stops chatter on the line.
+  float trig = fmaxf(0.85f * td, 4.0f * noiseMv), rel = fmaxf(0.4f * td, 2.5f * noiseMv);
+  int dir = calDirection(); if (dir == 0) dir = 1;
+  bool armed = false, byClick = false;
+  int score = 0, calm = 0;
+  uint32_t seenSeq = sampleSeq, nextDraw = 0;
   swallowButton();
   takeRemote();
   Link.printf("@step f=%d l=%d s=%d n=%d of=%d\n", f, l, spot, n, total);
@@ -1058,18 +1103,20 @@ int runSpot(int f, int l, int spot, int n, int total) {
     if (ev == BTN_LONG || rk == RK_STOP) return -1;
     if (ev == BTN_MEDIUM || rk == RK_NEXT) return 2;
     bool ok = r.head == HEAD_PRESSURE && !isnan(r.gf);
-    float sg = slowGf();                               // steady reading: ignores hand tremor
-    bool sok = ok && !isnan(sg);
-    if (!armed) {                                      // armed = tip lifted and quiet for 0.3 s
-      if (sok && sg < target * 0.5f) { if (!calmAt) calmAt = millis(); if (millis() - calmAt > 300) armed = true; }
-      else calmAt = 0;
-    }
-    bool atTarget = sok && armed && sg >= target * 0.95f;
-    if (atTarget) {
-      if (!reachedAt) reachedAt = millis();
-      if (millis() - reachedAt > 400) { gfAtHit = sg; break; }   // must hold 0.4 s
-    } else {
-      reachedAt = 0;
+    // Click (or "It bent" in the app) = the clinician saw the filament bend. The
+    // only way in click mode; a fallback in auto mode if the sensor misses it.
+    if (ev == BTN_SHORT || rk == RK_BENT) { gfAtHit = ok ? fmaxf(r.gf, 0.0f) : 0; byClick = true; break; }
+    if (!manual && seenSeq != sampleSeq) {           // once per new filtered sample (100 Hz)
+      seenSeq = sampleSeq;
+      float x = (filtMv - tareMv) * dir;
+      if (!armed) {                                  // armed = lifted for 150 ms
+        if (ok && x < rel) { if (++calm >= 15) armed = true; } else calm = 0;
+      } else {                                       // leaky count: a noise dip slows it, does not reset it
+        if (x >= trig) score++;
+        else if (x >= rel) score = score > 0 ? score - 1 : 0;
+        else score = 0;
+        if (score >= 15) { gfAtHit = ok ? r.gf : 0; break; }   // about 150 ms over the line
+      }
     }
     if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
       nextDraw = millis() + DISPLAY_MS;
@@ -1085,13 +1132,14 @@ int runSpot(int f, int l, int spot, int n, int total) {
       if (!ok) oled.print("--");
       else oled.print(max(r.gf, 0.0f), r.gf < 10 ? 1 : 0);
       oled.setTextSize(1);
-      if (!armed) rightStr(40, "lift off");
+      if (manual) rightStr(40, "click=bent");
+      else if (!armed) rightStr(40, "lift off");
       else { char t[12]; snprintf(t, sizeof(t), "to %.0f gf", target); rightStr(40, t); }
       drawGauge(54, ok ? r.gf : 0, target);
       oled.display();
     }
   }
-  Link.printf("@reached f=%d l=%d s=%d gf=%.2f\n", f, l, spot, gfAtHit);
+  Link.printf("@reached f=%d l=%d s=%d gf=%.2f m=%d\n", f, l, spot, gfAtHit, byClick ? 1 : 0);
   flashReached(gfAtHit);
   int v = askFelt();
   if (v >= 0) Link.printf("@result f=%d l=%d s=%d v=%d gf=%.2f\n", f, l, spot, v, gfAtHit);
@@ -1144,6 +1192,7 @@ void runTest() {
   }
   showText("KEEP TIP FREE", "zeroing the force", "", 800);
   autoZero();
+  trackOn = true;
   uint8_t legs = cfgLegs, fil = cfgFil;
   int total = bits(legs) * bits(fil) * 4, n = 0;
   int felt = 0, notFelt = 0, skipped = 0;
@@ -1153,6 +1202,14 @@ void runTest() {
   for (int f = 0; f < 3 && !stopped; f++) {
     if (!(fil & (1 << f))) continue;
     Link.printf("@switch fil=%d\n", f);
+    // Auto or click mode for this filament, fixed for the whole filament so it never
+    // flips mid-test. Auto needs the force well clear of the noise: 4 sd at most
+    // 60 percent of the filament's mV change. Otherwise the sensor cannot see it.
+    float tdF = mvForGf(TARGETS_GF[f]);
+    trackTdMv = isnan(tdF) ? 0.17f : tdF;
+    bool manualFil = isnan(tdF) || 4.0f * noiseMv > 0.6f * tdF;
+    Link.printf("@mode fil=%d auto=%d floor=%.1f\n", f, manualFil ? 0 : 1, floorGf());
+    if (manualFil) showText("CLICK MODE", "too light to sense", "click when it bends", 1800);
     char l2[24], l3[24];
     snprintf(l2, sizeof(l2), "%s filament", FIL_COLOR[f]);
     snprintf(l3, sizeof(l3), "start: %s foot", (legs & 1) ? LEG_NAME[0] : LEG_NAME[1]);
@@ -1170,13 +1227,14 @@ void runTest() {
       firstLeg = false;
       for (int spot = 1; spot <= 4; spot++) {
         n++;
-        int v = runSpot(f, l, spot, n, total);
+        int v = runSpot(f, l, spot, n, total, manualFil);
         if (v < 0) { stopped = true; break; }
         if (v == 1) felt++; else if (v == 0) notFelt++; else { skipped++; Link.printf("@result f=%d l=%d s=%d v=2 gf=0\n", f, l, spot); }
         if (n < total && !zeroBetweenSpots()) { stopped = true; break; }  // zero before the next spot
       }
     }
   }
+  trackOn = false;
   if (stopped) {
     Link.println("@stop");
     setState("home");
@@ -1426,7 +1484,8 @@ void setup() {
   // Boot tare under the logo: keep the tip unloaded at power-on.
   Stats s = averageFor(AVERAGE_MS, "ZERO", CAL_FIRST_MODE ? drawBusy : drawBootBar);
   tareMv = s.mean;
-  Link.printf("# tare %.2f mV (sd %.2f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+  noiseMv = fmaxf(s.sd, 0.01f);
+  Link.printf("# tare %.2f mV (sd %.3f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
   listCal();
   printHelp();
   swallowButton();

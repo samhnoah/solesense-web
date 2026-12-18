@@ -97,7 +97,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
   const signature = (): string => {
     const r = device.run
     return JSON.stringify([device.isFw, device.connecting, device.error, device.cfg, device.devState, device.uncalibrated, chosenPid, wound, muted,
-      r && [r.phase, r.step, r.fNow, r.switchTo, r.total, Object.keys(r.results).length]])
+      r && [r.phase, r.step, r.fNow, r.switchTo, r.total, Object.keys(r.results).length, r.mode]])
   }
 
   function patientBlock(): string {
@@ -238,13 +238,17 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
       const site = t(`sitesShort.${SITES[cur.s - 1]}`)
       const target = FIL_GF[cur.f]
       if (run.phase === 'press' || run.phase === 'reached') {
+        const md = run.mode[cur.f]
+        const click = !!md && !md.auto
+        const words = { color: esc(filColor(cur.f)), g: esc(filName(cur.f)), site: esc(site), foot: esc(footName(cur.l)), floor: md ? md.floor.toFixed(0) : '' }
         body = `
-          <h2 class="where"><small>${tx('run.step', { s: cur.s })}</small>${run.phase === 'reached' ? tx('run.reached') : tx('run.pressTitle')}</h2>
-          <p class="say">${tx('run.pressText', { color: esc(filColor(cur.f)), g: esc(filName(cur.f)), site: esc(site), foot: esc(footName(cur.l)) })}</p>
+          <h2 class="where"><small>${tx('run.step', { s: cur.s })}${click ? ` · ${tx('run.clickMode')}` : ''}</small>${run.phase === 'reached' ? tx('run.reached') : click ? tx('run.bentTitle') : tx('run.pressTitle')}</h2>
+          <p class="say">${click ? tx('run.bentText', words) : tx('run.pressText', words)}</p>
           <div class="gauge" data-target="${target}">
             <div class="gauge__read"><b data-gf>0.0</b><span>gf</span><em data-hint>${tx('run.toTarget', { g: target })}</em></div>
             <div class="gauge__bar"><i data-bar></i><u style="inset-inline-start:${Math.sqrt(target / 75) * 100}%"></u></div>
           </div>
+          ${run.phase === 'press' ? `<button class="btn ${click ? 'btn--solid btn--big ' : ''}btn--block" data-bent>${tx('run.bent')}<kbd>B</kbd></button>` : ''}
           <button class="btn btn--block" data-next>${tx('run.skip')}</button>`
       } else if (run.phase === 'zero') {
         body = `
@@ -347,6 +351,7 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
       unlockSound(); wound = null; device.startTest()
     })
     el.querySelector('[data-next]')?.addEventListener('click', () => device.next())
+    el.querySelector('[data-bent]')?.addEventListener('click', () => device.bent())
     el.querySelectorAll<HTMLElement>('[data-ans]').forEach((b) => b.addEventListener('click', () => device.answer(b.dataset.ans === '1')))
     el.querySelector('[data-stop]')?.addEventListener('click', () => { if (confirm(t('run.stopSure'))) device.stopTest() })
     el.querySelectorAll<HTMLElement>('[data-wound]').forEach((b) => b.addEventListener('click', () => { wound = b.dataset.wound === '1'; render() }))
@@ -409,6 +414,8 @@ export function runView(el: HTMLElement, [pid]: string[]): () => void {
     if (run.phase === 'ask') {
       if (e.key === 'y' || e.key === 'Y') { e.preventDefault(); device.answer(true) }
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); device.answer(false) }
+    } else if (run.phase === 'press' && (e.key === 'b' || e.key === 'B')) {
+      e.preventDefault(); device.bent()
     } else if ((run.phase === 'switchFil' || run.phase === 'switchLeg') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault(); device.next()
     }
