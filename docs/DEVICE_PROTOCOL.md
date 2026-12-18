@@ -153,3 +153,7 @@ and publishes it as the `android-latest` release.
 - If the new zero is more than 0.5 mV from the old one, the tip is probably pressed: the device keeps the old zero and prints `# zero skipped: ...`.
 - The test now waits about 3 s (a notice plus the 2 s average) before the first `@switch fil=`.
 - Between spots (v0.4.4): after each answer the device shows LIFT OFF until the reading is back near zero (within 0.15 mV for 0.3 s; a click skips, 8 s limit), then re-zeroes for 2 s before the next spot. Not after the last spot, which the end-of-test zero covers. The device sends `@zero` when this starts; both apps show "Lift off, zeroing" until the next `@step`.
+
+### Steadier trigger and long hold (firmware v0.4.5)
+- "Target reached" and "lifted" now use a slower filter (about 0.25 s) so hand tremor does not trigger them. The target must be held 0.4 s (was 0.2 s), and the tip must be lifted and quiet for 0.3 s before a spot arms. The on-screen number still uses the fast filter.
+- At "Felt it?", any hold (0.6 s or longer, including the 1.5 s long press) selects the highlighted answer; it no longer stops the test. Stop from the device is the long press while pressing a spot or on a message screen, or Q from the app. No app change is needed: the events are the same.

@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.4 (full test flow + app sync, Bluetooth switch, auto re-zero before, between and after spots)
+// SoleSense pressure-head firmware, v0.4.5 (full test flow + app sync, Bluetooth switch, auto re-zero, steadier trigger, long hold selects)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -67,6 +67,7 @@ constexpr uint8_t PIN_SCL = 22;
 // ---------- Sampling ----------
 constexpr int OVERSAMPLE = 64;              // ADC reads averaged per sample
 constexpr float EMA_ALPHA = 0.2f;           // extra smoothing at 100 Hz
+constexpr float SLOW_ALPHA = 0.04f;         // slower smoothing (about 0.25 s) for the test's "reached" decision
 constexpr uint32_t SAMPLE_MS = 10;          // 100 Hz filter update
 constexpr uint32_t REPORT_MS = 50;          // 20 Hz serial / SD output
 constexpr uint32_t DISPLAY_MS = 100;        // 10 Hz display refresh
@@ -121,6 +122,7 @@ struct Calibration {
 
 float tareMv = NAN;
 float filtMv = NAN;      // filtered Hall voltage
+float slowMv = NAN;      // slower copy: ignores hand tremor when deciding "target reached"
 bool streaming = true;   // print dmV/gf lines for the serial plotter
 bool logging = false;
 File logFile;
@@ -280,6 +282,7 @@ float readHallMv() {
 void updateFilter() {
   float mv = readHallMv();
   filtMv = isnan(filtMv) ? mv : filtMv + EMA_ALPHA * (mv - filtMv);
+  slowMv = isnan(slowMv) ? mv : slowMv + SLOW_ALPHA * (mv - slowMv);
 }
 
 Head detectHead(float mv) {
@@ -355,6 +358,14 @@ float forceFromDelta(float d, bool *over) {
   }
   *over = true;
   return pg;
+}
+
+// Force from the slow filter: steady against hand tremor. Used only to decide
+// "lifted" and "target reached" in the test; the screen still shows the fast one.
+float slowGf() {
+  if (isnan(slowMv) || isnan(tareMv)) return NAN;
+  bool o;
+  return forceFromDelta(slowMv - tareMv, &o);
 }
 
 Reading readNow() {
@@ -764,7 +775,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.4 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.5 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -1003,11 +1014,11 @@ int askFelt() {
     background();
     BtnEvent ev = pollButton();
     int rk = takeRemote();
-    if (ev == BTN_LONG || rk == RK_STOP) return -1;
+    if (rk == RK_STOP) return -1;                 // stop from the app (Q)
     if (rk == RK_YES) return 1;
     if (rk == RK_NO) return 0;
     if (ev == BTN_SHORT) sel = 1 - sel;
-    if (ev == BTN_MEDIUM) { swallowButton(); return sel == 0 ? 1 : 0; }
+    if (ev == BTN_MEDIUM || ev == BTN_LONG) { swallowButton(); return sel == 0 ? 1 : 0; }  // any hold = select
     if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
       nextDraw = millis() + DISPLAY_MS;
       oled.clearDisplay();
@@ -1034,7 +1045,7 @@ int askFelt() {
 int runSpot(int f, int l, int spot, int n, int total) {
   float target = TARGETS_GF[f];
   bool armed = false;
-  uint32_t reachedAt = 0, nextDraw = 0;
+  uint32_t reachedAt = 0, calmAt = 0, nextDraw = 0;
   swallowButton();
   takeRemote();
   Link.printf("@step f=%d l=%d s=%d n=%d of=%d\n", f, l, spot, n, total);
@@ -1047,11 +1058,16 @@ int runSpot(int f, int l, int spot, int n, int total) {
     if (ev == BTN_LONG || rk == RK_STOP) return -1;
     if (ev == BTN_MEDIUM || rk == RK_NEXT) return 2;
     bool ok = r.head == HEAD_PRESSURE && !isnan(r.gf);
-    if (ok && r.gf < target * 0.5f) armed = true;      // lift off between spots
-    bool atTarget = ok && armed && r.gf >= target * 0.95f;
+    float sg = slowGf();                               // steady reading: ignores hand tremor
+    bool sok = ok && !isnan(sg);
+    if (!armed) {                                      // armed = tip lifted and quiet for 0.3 s
+      if (sok && sg < target * 0.5f) { if (!calmAt) calmAt = millis(); if (millis() - calmAt > 300) armed = true; }
+      else calmAt = 0;
+    }
+    bool atTarget = sok && armed && sg >= target * 0.95f;
     if (atTarget) {
       if (!reachedAt) reachedAt = millis();
-      if (millis() - reachedAt > 200) { gfAtHit = r.gf; break; }
+      if (millis() - reachedAt > 400) { gfAtHit = sg; break; }   // must hold 0.4 s
     } else {
       reachedAt = 0;
     }
