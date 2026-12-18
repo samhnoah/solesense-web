@@ -189,3 +189,11 @@ Same pins, screen area, commands, stream and `@` events; the apps need no change
 - Settings > Sensor check: live change in mV from the zero and the peak of a press (hold = zero again).
 - Serial per spot: `# spot zero <mV> noise <mV>: contact <mV>, reached at <mV> (<gf>) [<ms>]`.
 - Host simulation (30 runs per case; rest waits 10 s hand-held): 10 g and 75 g: no triggers at rest, under-presses (70 %) or after release; about 0.2 s from 90 % to reached. 1 g: 0-3 false triggers in 120 rests, reached 0.04-0.2 s after contact.
+
+### v0.5.1 (after Sam's video of v0.5.0, 18 Dec)
+- Seen: on the 1 g spot the reading stayed at a flat 0.0 for a minute while the tip was pressed firmly; at rest it jittered. The display shows only the force direction, so the voltage moved the other way: on this unit it falls when pressed, while the reference table assumed it rises. This also explains the 0.4.x reports (bar empties while pressing; "reached" after release when a zero was taken while pressed).
+- Self check before every test (before `@start`): zero, then "press firmly and let go". The device learns the press direction from the sign of the peak, saves it (`dir` in flash) and prints `# self check: a firm press moved the sensor <mV> (mV rises|falls when pressed)`. No movement in 20 s: NO SIGNAL screen, click retries, hold stops. Click or K skips (keeps the saved direction).
+- The table is used by size (|mV| grows with the load) along the learned direction; saving a measured table also sets the direction. The reference table keeps the saved direction.
+- Each spot's zero ignores the first 0.3 s (the button click's jolt), then needs 0.5 s steady. Contact minimum 0.25 mV.
+- Screen only: changes inside the noise (3 sd, at least 0.1 mV) show as 0.0, so the bar is still at rest. The stream and the detector use raw values.
+- Simulation with a reversed magnet matches the normal case.

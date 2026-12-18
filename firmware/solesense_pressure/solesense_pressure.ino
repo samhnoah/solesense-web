@@ -31,6 +31,7 @@
 //  - Force uses the size of the table values along the learned direction, so the
 //    magnet's polarity can never hide a press again. Calibration also sets it.
 //  - Each spot's zero ignores the first 0.3 s (the jolt of the button click).
+//  - The screen shows 0.0 for changes inside the noise, so the bar is still at rest.
 //
 // Unchanged for the apps (docs/DEVICE_PROTOCOL.md): the 20 Hz "dmV:..,gf:.." stream,
 // "#" messages, every one-letter command, and the "@" test events. Same pins, same
@@ -366,6 +367,15 @@ Reading readNow() {
   r.head = detectHead(v);
   r.dmv = v - zeroMv;
   r.gf = forceFromDelta(r.dmv, &r.over);
+  return r;
+}
+
+// For the screen only: changes inside the noise (3 sd, at least 0.1 mV) show as 0,
+// so the bar stays still at rest and moves only for a real press. The stream to the
+// apps and the detector use the raw value.
+Reading shownNow() {
+  Reading r = readNow();
+  if (!isnan(r.dmv) && r.dmv * pressDir < fmaxf(3.0f * noiseMv, 0.10f)) { r.gf = isnan(r.gf) ? r.gf : 0; r.over = false; }
   return r;
 }
 
@@ -963,7 +973,7 @@ int runSpot(int f, int l, int spot, int n, int total) {
     if (ev == BTN_MEDIUM || rk == RK_NEXT) { engineOn = false; return 2; }
     if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
       nextDraw = millis() + DISPLAY_MS;
-      Reading r = readNow();
+      Reading r = shownNow();
       bool ok = r.head == HEAD_PRESSURE;
       beginScreen();
       oled.setCursor(2, UI_TOP + 1); oled.printf("%s spot %d/4", LEG_NAME[l], spot);
@@ -1049,7 +1059,7 @@ void runLive() {
     if (pollButton() != BTN_NONE) { swallowButton(); return; }
     if (haveOled && (int32_t)(millis() - nextDraw) >= 0) {
       nextDraw = millis() + DISPLAY_MS;
-      Reading r = readNow();
+      Reading r = shownNow();
       beginScreen();
       oled.setCursor(2, UI_TOP + 1); oled.print(r.head == HEAD_PRESSURE ? "LIVE" : headName(r.head));
       rightStr(UI_TOP + 1, "gf");
