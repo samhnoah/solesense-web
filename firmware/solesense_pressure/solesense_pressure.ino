@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.6 (full test flow + app sync, Bluetooth switch, auto re-zero, noise-aware press detection, click mode, long hold selects)
+// SoleSense pressure-head firmware, v0.4.7 (full test flow + app sync, Bluetooth switch, auto re-zero, noise-guarded press detection from the calibration, long hold selects)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -122,8 +122,6 @@ struct Calibration {
 float tareMv = NAN;
 float filtMv = NAN;      // filtered Hall voltage
 float noiseMv = 0.05f;   // sd of the filtered reading at rest, measured at every zero
-bool trackOn = false;    // during a test: the zero follows slow drift while the tip is free
-float trackTdMv = 0.17f; // mV change of the current filament (sets the tracking band)
 uint32_t sampleSeq = 0;  // counts filter updates (one every 10 ms)
 bool streaming = true;   // print dmV/gf lines for the serial plotter
 bool logging = false;
@@ -240,7 +238,7 @@ void setBle(bool on) {
 
 // ------------------------------------------------------- test options + sync
 // Feet bits: 1 = right, 2 = left. Filament bits: 1 = 1 g, 2 = 10 g, 4 = 75 g.
-enum RemoteKey { RK_NONE = 0, RK_YES, RK_NO, RK_NEXT, RK_STOP, RK_BENT };
+enum RemoteKey { RK_NONE = 0, RK_YES, RK_NO, RK_NEXT, RK_STOP };
 volatile int remoteKey = RK_NONE;     // an answer sent from the app
 volatile bool startReq = false;       // the app asked to start the test
 uint8_t cfgLegs = 3, cfgFil = 7;
@@ -295,13 +293,6 @@ void updateFilter() {
   for (int i = 0; i < count; i++) { sum += ring[i]; mn = fminf(mn, ring[i]); mx = fmaxf(mx, ring[i]); }
   filtMv = count >= 4 ? (sum - mn - mx) / (count - 2) : sum / count;
   sampleSeq++;
-  // During a test the zero follows slow drift (the Hall sensor warms in the hand)
-  // while the tip is free. It freezes as soon as the reading leaves the band, so a
-  // press is never absorbed. Time constant about 1 s.
-  if (trackOn && !isnan(tareMv)) {
-    float d = filtMv - tareMv, band = fmaxf(0.4f * trackTdMv, 2.5f * noiseMv);
-    if (fabsf(d) < band) tareMv += 0.01f * d;
-  }
 }
 
 Head detectHead(float mv) {
@@ -802,7 +793,6 @@ void handleCommand(char *line) {
     case 'N': remoteKey = RK_NO; break;
     case 'K': remoteKey = RK_NEXT; break;
     case 'Q': remoteKey = RK_STOP; break;
-    case 'R': remoteKey = RK_BENT; break;   // "it bent": the clinician confirms the press
     case 'S': {
       int a = 0, b = 0;
       if (sscanf(line + 1, "%d %d", &a, &b) == 2 && a >= 1 && a <= 3 && b >= 1 && b <= 7) { cfgLegs = a; cfgFil = b; saveCfg(); }
@@ -812,7 +802,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.6 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.7 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -1079,16 +1069,17 @@ int askFelt() {
 
 // One spot: press until the target is reached, flash, ask. Returns 1 felt,
 // 0 not felt, 2 skipped, -1 stop.
-int runSpot(int f, int l, int spot, int n, int total, bool manual) {
+int runSpot(int f, int l, int spot, int n, int total) {
   float target = TARGETS_GF[f];
   float td = mvForGf(target);
-  if (isnan(td)) td = trackTdMv;
-  // Thresholds from the measured noise: trigger at 85 percent of the filament's
-  // force, but never closer than 4 noise sd to zero; "lifted" below 40 percent or
-  // 2.5 sd. The gap between them (hysteresis) stops chatter on the line.
-  float trig = fmaxf(0.85f * td, 4.0f * noiseMv), rel = fmaxf(0.4f * td, 2.5f * noiseMv);
+  if (isnan(td)) td = 0.17f;
+  // The spring head sets the force, so the reading is the force. Reached = 95
+  // percent of the calibrated value for this load, but never closer than 4 noise sd
+  // to zero (below that, noise alone would trigger it). "Lifted" = under half the
+  // load or 2 sd. The gap between the two (hysteresis) stops chatter on the line.
+  float trig = fmaxf(0.95f * td, 4.0f * noiseMv), rel = fmaxf(0.5f * td, 2.0f * noiseMv);
   int dir = calDirection(); if (dir == 0) dir = 1;
-  bool armed = false, byClick = false;
+  bool armed = false;
   int score = 0, calm = 0;
   uint32_t seenSeq = sampleSeq, nextDraw = 0;
   swallowButton();
@@ -1103,10 +1094,7 @@ int runSpot(int f, int l, int spot, int n, int total, bool manual) {
     if (ev == BTN_LONG || rk == RK_STOP) return -1;
     if (ev == BTN_MEDIUM || rk == RK_NEXT) return 2;
     bool ok = r.head == HEAD_PRESSURE && !isnan(r.gf);
-    // Click (or "It bent" in the app) = the clinician saw the filament bend. The
-    // only way in click mode; a fallback in auto mode if the sensor misses it.
-    if (ev == BTN_SHORT || rk == RK_BENT) { gfAtHit = ok ? fmaxf(r.gf, 0.0f) : 0; byClick = true; break; }
-    if (!manual && seenSeq != sampleSeq) {           // once per new filtered sample (100 Hz)
+    if (seenSeq != sampleSeq) {           // once per new filtered sample (100 Hz)
       seenSeq = sampleSeq;
       float x = (filtMv - tareMv) * dir;
       if (!armed) {                                  // armed = lifted for 150 ms
@@ -1132,14 +1120,13 @@ int runSpot(int f, int l, int spot, int n, int total, bool manual) {
       if (!ok) oled.print("--");
       else oled.print(max(r.gf, 0.0f), r.gf < 10 ? 1 : 0);
       oled.setTextSize(1);
-      if (manual) rightStr(40, "click=bent");
-      else if (!armed) rightStr(40, "lift off");
+      if (!armed) rightStr(40, "lift off");
       else { char t[12]; snprintf(t, sizeof(t), "to %.0f gf", target); rightStr(40, t); }
       drawGauge(54, ok ? r.gf : 0, target);
       oled.display();
     }
   }
-  Link.printf("@reached f=%d l=%d s=%d gf=%.2f m=%d\n", f, l, spot, gfAtHit, byClick ? 1 : 0);
+  Link.printf("@reached f=%d l=%d s=%d gf=%.2f\n", f, l, spot, gfAtHit);
   flashReached(gfAtHit);
   int v = askFelt();
   if (v >= 0) Link.printf("@result f=%d l=%d s=%d v=%d gf=%.2f\n", f, l, spot, v, gfAtHit);
@@ -1192,7 +1179,6 @@ void runTest() {
   }
   showText("KEEP TIP FREE", "zeroing the force", "", 800);
   autoZero();
-  trackOn = true;
   uint8_t legs = cfgLegs, fil = cfgFil;
   int total = bits(legs) * bits(fil) * 4, n = 0;
   int felt = 0, notFelt = 0, skipped = 0;
@@ -1202,14 +1188,16 @@ void runTest() {
   for (int f = 0; f < 3 && !stopped; f++) {
     if (!(fil & (1 << f))) continue;
     Link.printf("@switch fil=%d\n", f);
-    // Auto or click mode for this filament, fixed for the whole filament so it never
-    // flips mid-test. Auto needs the force well clear of the noise: 4 sd at most
-    // 60 percent of the filament's mV change. Otherwise the sensor cannot see it.
-    float tdF = mvForGf(TARGETS_GF[f]);
-    trackTdMv = isnan(tdF) ? 0.17f : tdF;
-    bool manualFil = isnan(tdF) || 4.0f * noiseMv > 0.6f * tdF;
-    Link.printf("@mode fil=%d auto=%d floor=%.1f\n", f, manualFil ? 0 : 1, floorGf());
-    if (manualFil) showText("CLICK MODE", "too light to sense", "click when it bends", 1800);
+    // If noise is bigger than this load's signal, the spot triggers at the noise
+    // floor instead (a slightly firmer touch). Say so once, on the serial line and the screen.
+    float flF = floorGf();
+    Link.printf("# fil %d: reached at %.1f gf (noise floor %.1f gf)\n", f, fmaxf(0.95f * TARGETS_GF[f], flF), flF);
+    if (flF > TARGETS_GF[f]) {
+      char a[24], b[24];
+      snprintf(a, sizeof(a), "%s: sensor floor", FIL_GRAMS[f]);
+      snprintf(b, sizeof(b), "reads from %.0f gf", flF);
+      showText("NOTE", a, b, 1500);
+    }
     char l2[24], l3[24];
     snprintf(l2, sizeof(l2), "%s filament", FIL_COLOR[f]);
     snprintf(l3, sizeof(l3), "start: %s foot", (legs & 1) ? LEG_NAME[0] : LEG_NAME[1]);
@@ -1227,14 +1215,13 @@ void runTest() {
       firstLeg = false;
       for (int spot = 1; spot <= 4; spot++) {
         n++;
-        int v = runSpot(f, l, spot, n, total, manualFil);
+        int v = runSpot(f, l, spot, n, total);
         if (v < 0) { stopped = true; break; }
         if (v == 1) felt++; else if (v == 0) notFelt++; else { skipped++; Link.printf("@result f=%d l=%d s=%d v=2 gf=0\n", f, l, spot); }
         if (n < total && !zeroBetweenSpots()) { stopped = true; break; }  // zero before the next spot
       }
     }
   }
-  trackOn = false;
   if (stopped) {
     Link.println("@stop");
     setState("home");

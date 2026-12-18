@@ -192,8 +192,6 @@ export const en = {
     cont: 'Continue', skip: 'Skip this spot', stop: 'Stop the test', stopSure: 'Stop the test now? The results so far are kept on the device.',
     pressTitle: 'Press until it flashes', pressText: 'Press the {color} {g} filament on {site}, {foot}. The device flashes when the force is reached.',
     zeroTitle: 'Lift off, zeroing', zeroText: 'Keep the tip free. The device zeroes the force reading for 2 seconds before the next spot.',
-    clickMode: 'click mode', bent: 'It bent', bentTitle: 'Press until it bends, then confirm',
-    bentText: 'This filament is lighter than the sensor can measure (it tells force from noise only above about {floor} gf). Press the {color} {g} filament on {site}, {foot} until it bends, then press It bent or click the device button.',
     liftOff: 'Lift off', toTarget: 'target {g} gf',
     reached: 'Force reached', askTitle: 'Did the patient feel it?', yes: 'Yes, felt it', no: 'No, not felt',
     waiting: 'Waiting for the device', idle: 'Ready',

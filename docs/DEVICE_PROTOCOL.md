@@ -166,3 +166,9 @@ and publishes it as the `android-latest` release.
 - `R` (new command): "it bent", same as a click on the device during a spot. Works in both modes, so it is also a fallback if the sensor misses a press. `@reached` now carries `m=1` when the press was confirmed by click or `R`, `m=0` when detected.
 - Spot buttons: click = it bent, hold 0.6 s = skip, hold 1.5 s = stop. At "Felt it?" any hold selects.
 - Apps: the Run page shows "click mode" and "Press until it bends, then confirm" for an auto=0 filament, with an It bent button (key B) on every press screen.
+
+### Back to detection from the calibration (firmware v0.4.7, replaces parts of v0.4.6)
+- The pressure head's springs set the force and the filament tip is short (only its diameter matters), so nothing bends: the reading is the force. Click mode, the `R` command, the `@mode` event, `m=` on `@reached` and the app's It bent button are removed.
+- Removed the drift tracking during a test: its band (40 percent of the load, about 30 gf for 75 g) absorbed slow presses, so the bar slid back to zero while pressing. Drift is handled by the 2 s zero before each spot instead.
+- Reached = 95 percent of the calibrated mV for the load, held about 150 ms (leaky count), but never closer than 4 noise sd to zero. Lifted = under half the load or 2 sd. A short click during a spot does nothing again; hold 0.6 s = skip, 1.5 s = stop.
+- If the noise floor is above a load (in practice 1 g, and 10 g on a noisy unit), the device shows NOTE "<load>: sensor floor, reads from N gf" once at that filament, and prints `# fil <f>: reached at <gf> (noise floor <gf>)`. Simulation (spring head, presses up to 1.5x the load): no early triggers; 10 g and 75 g register in about 0.2 s; 1 g only registers from about 5 to 8 gf. Hardware is the fix (more signal).

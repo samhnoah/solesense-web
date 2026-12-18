@@ -30,9 +30,6 @@ export interface Run {
   startedAt: number
   /** Filament in use now (0..2), kept across foot switches. */
   fNow: number
-  /** Per filament (firmware v0.4.6 `@mode`): auto = the device detects the press itself; false = click mode,
-   *  the filament is lighter than the sensor can see, so the clinician confirms when it bends. floor: smallest gf the sensor tells from noise. */
-  mode: Record<number, { auto: boolean; floor: number }>
 }
 export const runKey = (f: number, l: number, s: number) => `${f}-${l}-${s}`
 export const FIL_GF = [1, 10, 75] as const
@@ -151,7 +148,7 @@ class Device {
       case 'link': this.linkId = kv.id ?? ''; this.fwVersion = kv.fw ?? ''; break
       case 'state': this.devState = kv.state ?? Object.keys(kv)[0] ?? 'home'; break
       case 'start':
-        this.run = { legs: n('legs'), fil: n('fil'), total: n('of'), phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0, mode: {} }
+        this.run = { legs: n('legs'), fil: n('fil'), total: n('of'), phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
         break
       case 'switch':
         if (r) { r.step = null; if ('fil' in kv) { r.phase = 'switchFil'; r.switchTo = { fil: n('fil') }; r.fNow = n('fil') } else { r.phase = 'switchLeg'; r.switchTo = { leg: n('leg') } } }
@@ -159,7 +156,6 @@ class Device {
       case 'step': if (r) { r.phase = 'press'; r.switchTo = null; r.step = { f: n('f'), l: n('l'), s: n('s'), n: n('n') }; r.fNow = n('f'); r.total = n('of') } break
       case 'reached': if (r) { r.phase = 'reached'; r.lastGf = n('gf') } break
       case 'ask': if (r) r.phase = 'ask'; break
-      case 'mode': if (r) r.mode[n('fil')] = { auto: n('auto') === 1, floor: n('floor') }; break
       case 'zero': if (r) r.phase = 'zero'; break
       case 'result': if (r) r.results[runKey(n('f'), n('l'), n('s'))] = { v: n('v') as SpotValue, gf: n('gf') }; break
       case 'done': if (r) r.phase = 'done'; break
@@ -193,7 +189,7 @@ class Device {
   /** Start the test on the device. Same as choosing Start test on its screen. */
   startTest(): void {
     // Show the run at once; the device's own `@start` replaces this as soon as it answers.
-    this.run = { legs: this.cfg.legs, fil: this.cfg.fil, total: 0, phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0, mode: {} }
+    this.run = { legs: this.cfg.legs, fil: this.cfg.fil, total: 0, phase: 'switchFil', step: null, switchTo: null, results: {}, lastGf: 0, startedAt: Date.now(), fNow: 0 }
     this.fwCmd('T')
     this.emit()
     const mine = this.run
@@ -207,8 +203,6 @@ class Device {
   answer(felt: boolean): void { this.fwCmd(felt ? 'Y' : 'N') }
   /** Continue after a filament or foot switch, or skip the current spot. */
   next(): void { this.fwCmd('K') }
-  /** "It bent": the clinician saw the filament bend. Confirms the press (click mode, or when the sensor misses it). */
-  bent(): void { this.fwCmd('R') }
   stopTest(): void { this.fwCmd('Q') }
   clearRun(): void { this.run = null; this.emit() }
   private fwCmd(c: string): void { if (this.isFw) void this.wire?.send(c) }
