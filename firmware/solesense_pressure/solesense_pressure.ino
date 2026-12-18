@@ -1,4 +1,4 @@
-// SoleSense pressure-head firmware, v0.4.7 (full test flow + app sync, Bluetooth switch, auto re-zero, noise-guarded press detection from the calibration, long hold selects)
+// SoleSense pressure-head firmware, v0.4.8 (full test flow + app sync, Bluetooth switch, steady-only auto re-zero, capped noise guard, OVER marker, long hold selects)
 //
 // Reads the 49E Hall sensor in the pressure head, tares it, turns the reading
 // into grams-force from a calibration table you measure on a balance, and
@@ -270,6 +270,7 @@ int bits(int v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
 
 typedef void (*BusyDraw)(const char *label, float frac);
 void drawBusy(const char *label, float frac);
+void showText(const char *l1, const char *l2, const char *l3, uint32_t ms);
 void background();
 
 // ------------------------------------------------------------------ sensing
@@ -384,9 +385,22 @@ float mvForGf(float gf) {
 }
 
 // Smallest force the test can tell from noise: 4 noise sd, in gf.
+// mV change at the top of the table (the heaviest calibrated load), 0 if none.
+float topMv() {
+  int dir = calDirection();
+  return (dir == 0 || cal.n == 0) ? 0 : cal.dmv[cal.n - 1] * dir;
+}
+
+// The noise guard for the trigger: 4 noise sd, but never more than 30 percent of
+// the top of the table, so a bad noise reading can never put the trigger out of reach.
+float noiseGuardMv() {
+  float g = 4.0f * noiseMv, top = topMv();
+  return top > 0 ? fminf(g, 0.3f * top) : g;
+}
+
 float floorGf() {
   bool o;
-  float g = forceFromDelta(4.0f * noiseMv * calDirection(), &o);
+  float g = forceFromDelta(noiseGuardMv() * calDirection(), &o);
   return isnan(g) ? 0 : g;
 }
 
@@ -479,20 +493,28 @@ void doTare() {
 // Re-zero between tests so each one starts from a clean zero (the Hall output
 // drifts a little with temperature). If the new zero is far from the old one the
 // tip is probably being pressed, so keep the old zero instead of zeroing on a load.
-constexpr float AUTO_ZERO_MAX_SHIFT_MV = 0.5f;
-// A big shift is accepted when the reading is steady (drift from warming), and
-// refused only when it is big AND unsteady (a hand pressing the tip).
+// Zero only on a steady reading. If the tip is touched or the device moves during
+// the 2 s, the reading is unsteady: that would put the zero too high (rest then
+// reads a flat 0.0) and make the noise look huge (the trigger then never fires).
+// So an unsteady zero is thrown away and tried again, up to 3 times; after that
+// the previous zero and noise are kept. Steady = sd no more than twice the last
+// noise (at least 0.05 mV), and no more than 10 percent of the top of the table.
 bool autoZero() {
-  Stats s = averageFor(AVERAGE_MS, "ZERO");
-  bool steady = s.sd <= fmaxf(2.0f * noiseMv, 0.03f);
-  if (fabsf(s.mean - tareMv) > AUTO_ZERO_MAX_SHIFT_MV && !steady) {
-    Link.printf("# zero skipped: moved %+.2f mV and unsteady (sd %.3f), tip pressed? kept %.2f mV\n", s.mean - tareMv, s.sd, tareMv);
-    return false;
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    if (attempt > 1) showText("HOLD STILL", "tip free, zeroing", "again", 600);
+    Stats s = averageFor(AVERAGE_MS, "ZERO");
+    float lim = fmaxf(2.0f * noiseMv, 0.05f), top = topMv();
+    if (top > 0) lim = fminf(lim, fmaxf(0.1f * top, 0.05f));
+    if (s.sd <= lim) {
+      tareMv = s.mean;
+      noiseMv = fmaxf(s.sd, 0.01f);
+      Link.printf("# tare %.2f mV (auto, sd %.3f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
+      return true;
+    }
+    Link.printf("# zero not steady (sd %.3f > %.3f mV), try %d of 3\n", s.sd, lim, attempt);
   }
-  tareMv = s.mean;
-  noiseMv = fmaxf(s.sd, 0.01f);
-  Link.printf("# tare %.2f mV (auto, sd %.3f, p-p %.2f, %d samples)\n", s.mean, s.sd, s.maxv - s.minv, s.n);
-  return true;
+  Link.printf("# zero kept at %.2f mV: tip not still\n", tareMv);
+  return false;
 }
 
 // -------------------------------------------------------------- SD logging
@@ -802,7 +824,7 @@ void handleCommand(char *line) {
     case 'C': {
       char *nm = line + 1; while (*nm == ' ') nm++;
       strncpy(peerName, nm, sizeof(peerName) - 1); peerName[sizeof(peerName) - 1] = 0;
-      Link.printf("@link name=SoleSense fw=0.4.7 id=%s\n", peerMac);
+      Link.printf("@link name=SoleSense fw=0.4.8 id=%s\n", peerMac);
       break;
     }
     case 'B': setBle(arg != 0); break;
@@ -846,7 +868,7 @@ void background() {
     float d = r.dmv, gf = r.gf;
     if (streaming) {
       if (isnan(gf)) Link.printf("dmV:%.2f\n", d);
-      else Link.printf("dmV:%.2f,gf:%.2f\n", d, gf);
+      else Link.printf(r.over ? "dmV:%.2f,gf:%.2f,over:1\n" : "dmV:%.2f,gf:%.2f\n", d, gf);
     }
     if (logging) {
       const char *flag = r.railed ? "ADC_RAIL" : r.over ? "OVER" : r.head != HEAD_PRESSURE ? "NO_HEAD" : "";
@@ -1077,7 +1099,8 @@ int runSpot(int f, int l, int spot, int n, int total) {
   // percent of the calibrated value for this load, but never closer than 4 noise sd
   // to zero (below that, noise alone would trigger it). "Lifted" = under half the
   // load or 2 sd. The gap between the two (hysteresis) stops chatter on the line.
-  float trig = fmaxf(0.95f * td, 4.0f * noiseMv), rel = fmaxf(0.5f * td, 2.0f * noiseMv);
+  float guard = noiseGuardMv();
+  float trig = fmaxf(0.95f * td, guard), rel = fmaxf(0.5f * td, 0.5f * guard);
   int dir = calDirection(); if (dir == 0) dir = 1;
   bool armed = false;
   int score = 0, calm = 0;
@@ -1118,6 +1141,7 @@ int runSpot(int f, int l, int spot, int n, int total) {
       oled.setTextSize(2);
       oled.setCursor(2, 36);
       if (!ok) oled.print("--");
+      else if (r.over) oled.print("OVER");            // past the top of the calibration table
       else oled.print(max(r.gf, 0.0f), r.gf < 10 ? 1 : 0);
       oled.setTextSize(1);
       if (!armed) rightStr(40, "lift off");

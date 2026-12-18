@@ -172,3 +172,9 @@ and publishes it as the `android-latest` release.
 - Removed the drift tracking during a test: its band (40 percent of the load, about 30 gf for 75 g) absorbed slow presses, so the bar slid back to zero while pressing. Drift is handled by the 2 s zero before each spot instead.
 - Reached = 95 percent of the calibrated mV for the load, held about 150 ms (leaky count), but never closer than 4 noise sd to zero. Lifted = under half the load or 2 sd. A short click during a spot does nothing again; hold 0.6 s = skip, 1.5 s = stop.
 - If the noise floor is above a load (in practice 1 g, and 10 g on a noisy unit), the device shows NOTE "<load>: sensor floor, reads from N gf" once at that filament, and prints `# fil <f>: reached at <gf> (noise floor <gf>)`. Simulation (spring head, presses up to 1.5x the load): no early triggers; 10 g and 75 g register in about 0.2 s; 1 g only registers from about 5 to 8 gf. Hardware is the fix (more signal).
+
+### Steady-only zero, capped noise guard, OVER (firmware v0.4.8)
+- Seen on video (18 Dec, v0.4.7, 1 g spot): rest read a flat 0.0, a light touch jumped straight to 75 (the top of the table) and the spot never registered. Cause: a zero taken while the tip moved sets the zero too high and the noise huge, and 4 noise sd put the trigger past the table.
+- autoZero now accepts only a steady reading (sd no more than twice the last noise, at least 0.05 mV, and no more than 10 percent of the top of the table). Otherwise it shows HOLD STILL and tries again, up to 3 times, then keeps the previous zero. Serial: `# zero not steady (...)`, `# zero kept at ...`.
+- The noise guard on the trigger is capped at 30 percent of the top of the table, so the trigger is always reachable.
+- Past the top of the table the test screen shows OVER (the live view already showed `>75`), the reading line carries `,over:1` (`dmV:<n>,gf:<n>,over:1`; older apps ignore it) and the apps show OVER.

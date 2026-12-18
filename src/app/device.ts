@@ -41,6 +41,8 @@ type Listener = () => void
 class Device {
   link: Link = 'sim'
   force = 0
+  /** The last reading was past the top of the calibration table (firmware v0.4.8 `,over:1`). */
+  over = false
   target: Force = 10
   vibrating = false
   connecting = false
@@ -114,8 +116,9 @@ class Device {
 
   private handlers(): WireHandlers {
     return {
-      onReading: (gf, dmv) => {
+      onReading: (gf, dmv, over) => {
         this.dmv = dmv
+        this.over = !!over
         this.uncalibrated = gf === null
         this.force = gf === null ? 0 : Math.max(0, gf)
         this.emit()

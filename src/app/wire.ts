@@ -3,7 +3,8 @@
 // for messages, and one-letter commands ending in a newline.
 
 export interface WireHandlers {
-  onReading(gf: number | null, dmv: number): void
+  /** over: the reading is past the top of the device's calibration table (gf is then the top value). */
+  onReading(gf: number | null, dmv: number, over?: boolean): void
   onMessage(line: string): void
   onClose(): void
   /** Structured events from firmware v0.4: `@name key=value ...` */
@@ -24,6 +25,6 @@ export function parseLine(line: string, h: WireHandlers): void {
     return
   }
   if (line.startsWith('#')) { h.onMessage(line.replace(/^#\s?/, '')); return }
-  const m = line.match(/dmV:(-?[\d.]+)(?:,gf:(-?[\d.]+))?/)
-  if (m) h.onReading(m[2] !== undefined ? Number(m[2]) : null, Number(m[1]))
+  const m = line.match(/dmV:(-?[\d.]+)(?:,gf:(-?[\d.]+))?(,over:1)?/)
+  if (m) h.onReading(m[2] !== undefined ? Number(m[2]) : null, Number(m[1]), !!m[3])
 }
