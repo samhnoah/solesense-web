@@ -1,5 +1,7 @@
 # SoleSense web
 
+> **Tatweer Hackathon judges:** start with [JUDGES.md](JUDGES.md): demo video, test videos, how it works, how to run it, and what is real. The device hardware is linked in [`hardware/`](hardware).
+
 The website for [SoleSense](https://github.com/mustafamoe/sole-sense), an
 open-hardware handheld instrument for the diabetic foot-sensation test. It
 presses the sole with a force it can read, so every touch becomes a number on
