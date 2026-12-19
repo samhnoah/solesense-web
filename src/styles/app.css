@@ -178,6 +178,8 @@ img, svg { display: block; max-width: 100%; }
 .grid--dash { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
 .grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid--patient { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: start; }
+/* Grid children may shrink below their content's natural width, so one card can never spill into the next column. */
+.grid > *, .stack > * { min-width: 0; }
 @media (max-width: 1100px) { .grid--dash, .grid--patient { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .grid--2 { grid-template-columns: 1fr; } }
 .stack { display: grid; gap: 16px; align-content: start; }
@@ -427,7 +429,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal); outl
 .start__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 14px; }
 
 /* ───────────── Device ───────────── */
-.dev-hero { display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center; }
+/* Icon + name on the first row, the connect buttons on their own row below: the card
+   sits in the narrow column, and a single row overflowed under the Live force card. */
+.dev-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 20px; align-items: center; }
+.dev-hero > :last-child { grid-column: 1 / -1; }
 .dev-hero__dot { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); color: var(--muted); }
 .dev-hero__dot.is-on { background: var(--teal-wash); color: var(--teal-ink); }
 .dev-hero__dot svg { width: 28px; height: 28px; }
@@ -438,7 +443,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal); outl
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; font-size: 16px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
-@media (max-width: 700px) { .dev-hero { grid-template-columns: auto 1fr; } .dev-hero > :last-child { grid-column: 1 / -1; } }
 
 /* ───────────── Toast ───────────── */
 .toast { position: fixed; z-index: 50; inset-inline: 0; bottom: 90px; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 15px; opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s; pointer-events: none; }
