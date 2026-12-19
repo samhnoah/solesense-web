@@ -178,6 +178,8 @@ img, svg { display: block; max-width: 100%; }
 .grid--dash { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
 .grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid--patient { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: start; }
+/* Grid children may shrink below their content's natural width, so one card can never spill into the next column. */
+.grid > *, .stack > * { min-width: 0; }
 @media (max-width: 1100px) { .grid--dash, .grid--patient { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .grid--2 { grid-template-columns: 1fr; } }
 .stack { display: grid; gap: 16px; align-content: start; }
